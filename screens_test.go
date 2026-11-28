@@ -71,6 +71,25 @@ func TestScreens(t *testing.T) {
 		}}, reply: make(chan agent.AskAnswer, 1), chosen: map[string][]string{"q1": {"plan"}, "q2": {"a", "b"}}}
 		shot("agent-question", route{view: viewSessions})
 		a.cur().asking = nil
+		_ = a.addClient("Acme")
+		acme := a.ops.clients[0].ID
+		pid := a.ops.projects[0].ID
+		day := startOfDay(time.Now())
+		for _, tk := range []store.Task{
+			{Title: "Add rate limiting to the API", Status: "in_progress", Priority: 3, Project: pid, Client: acme, Assignees: []string{a.ops.owner, store.AgentPrincipal("claude")}},
+			{Title: "Write the onboarding email", Status: "todo", Client: acme, Due: day.AddDate(0, 0, 2)},
+			{Title: "Fix flaky checkout test", Status: "in_review", Project: pid, Assignees: []string{store.AgentPrincipal("opencode")}},
+			{Title: "Renew the SSL certificate", Status: "blocked", Priority: 4, Due: day.AddDate(0, 0, -1)},
+			{Title: "Plan Q1 pricing", Status: "backlog", Client: acme},
+			{Title: "Ship release notes", Status: "done", Project: pid},
+		} {
+			tk.ID = store.NewID()
+			_ = a.saveTask(tk, "task.created", "x")
+		}
+		a.tasks.list = false
+		shot("tasks-board", route{view: viewTasks})
+		a.openTask(a.ops.tasks[len(a.ops.tasks)-1].ID)
+		shot("task", route{view: viewTask, id: a.ops.tasks[len(a.ops.tasks)-1].ID})
 	}
 }
 

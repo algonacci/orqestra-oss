@@ -39,7 +39,7 @@ func toStoreSessions(h history) (store.Sessions, error) {
 		l := h.Links[c.UID]
 		out.List = append(out.List, store.Session{ID: c.UID, LocalID: c.ID, Runtime: c.Agent, Title: c.Title, Dir: c.Dir,
 			RuntimeSessionID: c.SessionID, Model: c.Model, Account: c.Account, Status: c.Status, Running: c.Running,
-			Turns: c.Turns, CostUSD: c.CostUSD, Updated: c.Updated, Doc: doc, Entities: l.Entities, Domains: l.Domains, Projects: l.Projects})
+			Turns: c.Turns, CostUSD: c.CostUSD, Updated: c.Updated, Doc: doc, Entities: l.Entities, Domains: l.Domains, Projects: l.Projects, Clients: l.Clients})
 	}
 	return out, nil
 }
@@ -63,7 +63,7 @@ func fromStoreSessions(s store.Sessions) (history, error) {
 			if h.Links == nil {
 				h.Links = map[string]sessionLinks{}
 			}
-			h.Links[x.ID] = sessionLinks{Entities: x.Entities, Domains: x.Domains, Projects: x.Projects}
+			h.Links[x.ID] = sessionLinks{Entities: x.Entities, Domains: x.Domains, Projects: x.Projects, Clients: x.Clients}
 		}
 	}
 	if len(h.Chats) > 0 && h.Active == 0 {

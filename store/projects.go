@@ -13,7 +13,8 @@ import (
 type Project struct {
 	ID, Name, Description string
 	Status                string // planned, active, paused, done, cancelled
-	Entity                string // primary entity ID ("" = none)
+	Entity                string // primary entity ID ("" = none): the business doing it
+	Client                string // client ID ("" = none): who it is done for
 	Domains               []string
 	ContextDir            string
 	MainSession           string
@@ -22,7 +23,7 @@ type Project struct {
 
 // Projects lists the default workspace's projects by name.
 func (s *Store) Projects() ([]Project, error) {
-	rows, err := s.db.Query(`SELECT id, name, description, status, context_dir, main_session_id, archived_at FROM projects
+	rows, err := s.db.Query(`SELECT id, name, description, status, context_dir, main_session_id, coalesce(client_id, ''), archived_at FROM projects
 		WHERE workspace_id = ? ORDER BY name COLLATE NOCASE`, s.Workspace)
 	if err != nil {
 		return nil, err
@@ -33,7 +34,7 @@ func (s *Store) Projects() ([]Project, error) {
 	for rows.Next() {
 		var p Project
 		var archived sql.NullInt64
-		if err := rows.Scan(&p.ID, &p.Name, &p.Description, &p.Status, &p.ContextDir, &p.MainSession, &archived); err != nil {
+		if err := rows.Scan(&p.ID, &p.Name, &p.Description, &p.Status, &p.ContextDir, &p.MainSession, &p.Client, &archived); err != nil {
 			return nil, err
 		}
 		p.Archived = fromMs(archived)
@@ -88,12 +89,12 @@ func (s *Store) SaveProject(p Project) error {
 	}
 	defer tx.Rollback()
 	now := s.ms()
-	if _, err := tx.Exec(`INSERT INTO projects(id, workspace_id, name, description, status, context_dir, main_session_id, created_at, updated_at, archived_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+	if _, err := tx.Exec(`INSERT INTO projects(id, workspace_id, name, description, status, context_dir, main_session_id, client_id, created_at, updated_at, archived_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT(id) DO UPDATE SET name = excluded.name, description = excluded.description, status = excluded.status,
-			context_dir = excluded.context_dir, main_session_id = excluded.main_session_id,
+			context_dir = excluded.context_dir, main_session_id = excluded.main_session_id, client_id = excluded.client_id,
 			updated_at = excluded.updated_at, archived_at = excluded.archived_at`,
-		p.ID, s.Workspace, p.Name, p.Description, p.Status, p.ContextDir, p.MainSession, now, now, nullMs(p.Archived)); err != nil {
+		p.ID, s.Workspace, p.Name, p.Description, p.Status, p.ContextDir, p.MainSession, nullStr(p.Client), now, now, nullMs(p.Archived)); err != nil {
 		return err
 	}
 	if _, err := tx.Exec(`DELETE FROM project_entities WHERE project_id = ?`, p.ID); err != nil {

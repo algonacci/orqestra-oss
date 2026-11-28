@@ -85,6 +85,27 @@ projects and sessions per domain.
 - Link a session to entities, domains and projects in the **Inspector**.
 - The **entity scope** (title bar) filters every view to one entity.
 
+## Clients and tasks
+
+- A **client** is an outside party you do projects for. Add them in
+  Work → Clients; a project can have a client, and its primary entity is
+  the business doing the work. Removing a client keeps its projects, tasks
+  and sessions.
+- A **task** is typed in Work → Tasks and saved with Enter. It starts with
+  nobody on it; after you have talked it through, open it and tag yourself
+  or an agent. The client and project filters are set on new tasks.
+- Tasks show as a **board** by status (right-click a card to move it) or a
+  **list**. A task's page has its description, due date (YYYY-MM-DD),
+  status, priority, project and client.
+- **Work on it with an agent** opens a session in the project's folder with
+  the task as the draft message, linked to its project and client; the
+  agent is tagged and the task moves to In progress. The task lists its
+  sessions.
+- **My work** (Home) lists tasks tagged to you and tasks nobody is on yet;
+  **Calendar** lists open tasks by due date, late ones first.
+
+![Tasks as a board](images/tasks-board-dark.png)
+
 ## Runs
 
 Every turn of every agent is a run: agent, model, account, tokens, cost when

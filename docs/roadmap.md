@@ -26,16 +26,17 @@ Three rules guide it:
 - Rooms, Command Center, Inbox, runs and cost
 - Entities, domains, projects with `orqestra.json`, status checks, links
 - Boards and `orq-panel` panels
+- Clients, tasks (board and list, tag yourself or an agent, work on a task
+  in an agent session), My work, Calendar
 - English and Indonesian, eleven themes
 - `orq` CLI with one event format
 
 ## Next
 
-- **Tasks and assignments** — the tables exist; a board and list view, and
-  assigning a task to an agent session or a person
-- **Calendar** — task deadlines and project milestones
-- **More agents** — `cursor-agent`, Cline, Copilot CLI, Amp, Droid, as their
-  headless or ACP modes settle
+- **Assigning tasks to people** — needs a user list, so a backend
+- **Calendar** — project milestones next to task due dates
+- **More agents** — Copilot CLI, Amp, Droid, as their headless or ACP modes
+  settle
 - **A notes folder setting** — opt-in "write what you learned" after a
   session, reviewed as a diff before it is committed
 - **Installers for Linux and Windows** like the macOS one

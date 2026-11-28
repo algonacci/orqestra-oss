@@ -83,10 +83,7 @@ func (a *app) domainView(c *ui.Context, p *palette) {
 func (a *app) plannedView(c *ui.Context, p *palette) {
 	type plan struct{ title, what, when string }
 	plans := map[viewID]plan{
-		viewMyWork:    {T("Pekerjaan saya"), T("Task dan approval yang ditugaskan kepadamu, lintas domain dan entitas."), T("Belum dibangun.")},
 		viewProjects:  {T("Project"), T("Project dengan entitas dan domain utama, entitas/domain yang ikut, milestone, deliverable, dan penugasan ke manusia atau agent."), T("Belum dibangun.")},
-		viewTasks:     {T("Task"), T("Task dalam board dan list, dependensi, penugasan ke manusia atau agent, dan sesi agent yang mengerjakannya."), T("Belum dibangun; tabel task dan penugasan sudah ada di database.")},
-		viewCalendar:  {T("Kalender"), T("Tenggat task dan milestone project dalam tampilan kalender."), T("Belum dibangun.")},
 		viewWorkflows: {T("Workflow"), T("Trigger, cabang kondisi, node agent, node approval manusia, integrasi, jadwal, dan histori eksekusi."), T("Belum dibangun.")},
 		viewKnowledge: {T("Knowledge"), T("Dokumen perusahaan, per entitas, dan per domain; sumber knowledge dan pencarian."), T("Belum dibangun.")},
 	}
@@ -97,7 +94,7 @@ func (a *app) plannedView(c *ui.Context, p *palette) {
 	page(c, p, pl.title, pl.what, nil, func() {
 		card(c, p, "STATUS", func() {
 			empty(c, p, T("Belum dibangun"), pl.when)
-			if a.route.view == viewProjects || a.route.view == viewTasks || a.route.view == viewMyWork {
+			if a.route.view == viewProjects {
 				k := a.ops.counts
 				ui.Text(c, Tf("Di database sekarang: %d project aktif, %d task terbuka.", k.ActiveProjects, k.OpenTasks)).
 					Font(monoFont).FontSize(11.5).TextColor(p.muted)

@@ -86,6 +86,9 @@ architecture and the roadmap. Coding agents working on this repo: read
 - [x] **Sessions**: grouped by needs approval / running / the rest, full-width
       chat, per-session permissions and model
 - [x] **Runs** journal: every turn with tokens and cost
+- [x] **Clients and tasks**: tasks as a board or a list, tagged to you or an
+      agent, worked on in an agent session; My work and a Calendar of due
+      dates
 - [x] **Entities** (start empty) and eight generic **operational domains**
       (Sales … Customer Success; rename, archive or add), an entity scope that
       filters every view

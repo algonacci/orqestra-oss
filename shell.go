@@ -102,6 +102,16 @@ func (a *app) mainView(c *ui.Context, p *palette) {
 		a.settingsView(c, p)
 	case viewAgentModels:
 		a.agentModelsView(c, p)
+	case viewTasks:
+		a.tasksView(c, p)
+	case viewTask:
+		a.taskView(c, p)
+	case viewMyWork:
+		a.myWorkView(c, p)
+	case viewCalendar:
+		a.calendarView(c, p)
+	case viewClients:
+		a.clientsView(c, p)
 	default:
 		a.plannedView(c, p)
 	}

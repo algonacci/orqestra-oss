@@ -236,14 +236,18 @@ func (a *app) modelPill(c *ui.Context, p *palette, ch *chat) {
 	})
 }
 
-// agentRow is one agent in the picker's left column; choosing it shows its
-// models on the right, it does not switch the chat yet.
+// agentRow is one agent in the picker's left column. Choosing it switches
+// the chat to that agent on its default model and shows its models on the
+// right; the picker stays open to choose one.
 func (a *app) agentRow(c *ui.Context, p *palette, ch *chat, i int) {
 	r := a.runners[i]
 	c.Key("pick-agent/" + r.ID())
 	b := ui.ButtonBase(c).FillWidth().Height(32).Padding(0, 8).Radius(8).Label(Tf("Agent %s", r.Name()))
 	b.OnClick(func() {
 		a.modelAgent, a.modelQuery = i, ""
+		if i != a.cur().agent {
+			a.setModel(i, a.defaultModel(i))
+		}
 		a.probeModels(i)
 	})
 	switch {

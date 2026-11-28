@@ -139,3 +139,27 @@ func (c *countingLister) Models(ctx context.Context) ([]agent.Model, error) {
 	*c.calls++
 	return c.listingRunner.models, nil
 }
+
+// Choosing an agent on the left switches the chat to it at once, on its
+// default model, and keeps the picker open for a model.
+func TestPickerAgentSwitchesAtOnce(t *testing.T) {
+	a, _, _ := catalogApp(t)
+	tt := ui.NewTester(a.view, 1120, 760)
+	if err := tt.Click("Model: Claude Code · bawaan"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if err := tt.Click("Agent opencode"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if a.cur().agent != 1 || !a.modelMenu || !tt.HasText("Model: opencode · bawaan") {
+		t.Fatalf("agent %d menu %v: %v", a.cur().agent, a.modelMenu, tt.Texts())
+	}
+	if err := tt.Click("opencode · acme/gpt-large"); err != nil {
+		t.Fatal(err)
+	}
+	if a.cur().agent != 1 || a.cur().model != "acme/gpt-large" || a.modelMenu || len(a.chats) != 1 {
+		t.Fatalf("agent %d model %q chats %d", a.cur().agent, a.cur().model, len(a.chats))
+	}
+}

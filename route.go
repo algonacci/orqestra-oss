@@ -30,6 +30,8 @@ const (
 	viewProject     // id = project ID: the project's workspace
 	viewBoard       // id = project ID + "/" + board ID (board.go)
 	viewAgentModels // Sistem → Agent & model (agentprefs.go)
+	viewTask        // id = task ID (tasks_view.go)
+	viewClients     // Pekerjaan → Klien
 )
 
 type route struct {
@@ -212,7 +214,7 @@ func spaceOf(v viewID) string {
 		return "agent"
 	case viewDomain:
 		return "ops"
-	case viewProjects, viewProject, viewBoard, viewTasks, viewCalendar:
+	case viewProjects, viewProject, viewBoard, viewTasks, viewCalendar, viewTask, viewClients:
 		return "work"
 	case viewWorkflows, viewKnowledge:
 		return "knowledge"
@@ -261,6 +263,7 @@ func (a *app) navSections() []navSection {
 			{route{viewProjects, ""}, T("Project"), icLayers, ""},
 			{route{viewTasks, ""}, T("Task"), icList, ""},
 			{route{viewCalendar, ""}, T("Kalender"), icCalendar, ""},
+			{route{viewClients, ""}, T("Klien"), icBriefcase, ""},
 		}},
 		{"work", N("PAPAN"), a.boardNav()},
 		{"knowledge", "", []navItem{
@@ -334,6 +337,13 @@ func (a *app) title(r route) (section, page string) {
 		return T("Pekerjaan"), T("Task")
 	case viewCalendar:
 		return T("Pekerjaan"), T("Kalender")
+	case viewClients:
+		return T("Pekerjaan"), T("Klien")
+	case viewTask:
+		if t, i := a.taskByID(r.id); i >= 0 {
+			return T("Task"), t.Title
+		}
+		return T("Pekerjaan"), T("Task")
 	case viewAgents:
 		return T("Agent"), T("Agent")
 	case viewSessions:

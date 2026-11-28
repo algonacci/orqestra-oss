@@ -15,6 +15,8 @@ type opsModel struct {
 	entities []store.Entity
 	domains  []store.Domain
 	projects []store.Project
+	clients  []store.Client    // Pekerjaan → Klien
+	tasks    []store.Task      // not archived, newest first
 	runs     []store.Run       // the last runWindow, newest first
 	events   []store.Event     // the newest eventKeep, newest first
 	inbox    []store.InboxItem // open items, newest first
@@ -47,6 +49,12 @@ func readOps(st *store.Store, now time.Time) (opsModel, error) {
 		return m, err
 	}
 	if m.projects, err = st.Projects(); err != nil {
+		return m, err
+	}
+	if m.clients, err = st.Clients(); err != nil {
+		return m, err
+	}
+	if m.tasks, err = st.Tasks(); err != nil {
 		return m, err
 	}
 	if m.runs, err = st.RunsSince(now.Add(-runWindow)); err != nil {

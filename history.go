@@ -26,7 +26,7 @@ type history struct {
 }
 
 type sessionLinks struct {
-	Entities, Domains, Projects []string
+	Entities, Domains, Projects, Clients []string
 }
 
 type savedChat struct {
@@ -49,6 +49,7 @@ type savedChat struct {
 	UID         string            `json:"uid,omitempty"`     // stable across devices; ID is per device
 	Deleted     bool              `json:"deleted,omitempty"` // a tombstone from sync, never on disk
 	AllowRules  []string          `json:"allow_rules,omitempty"`
+	Task        string            `json:"task,omitempty"` // the task this session works on (tasks.go)
 }
 
 type savedMessage struct {
@@ -100,12 +101,12 @@ func (a *app) snapshot() history {
 	}
 	for _, ch := range a.chats {
 		h.Chats = append(h.Chats, a.savedOf(ch))
-		if len(ch.entities)+len(ch.domains)+len(ch.projects) > 0 {
+		if len(ch.entities)+len(ch.domains)+len(ch.projects)+len(ch.clients) > 0 {
 			if h.Links == nil {
 				h.Links = map[string]sessionLinks{}
 			}
 			h.Links[ch.uid] = sessionLinks{Entities: append([]string(nil), ch.entities...), Domains: append([]string(nil), ch.domains...),
-				Projects: append([]string(nil), ch.projects...)}
+				Projects: append([]string(nil), ch.projects...), Clients: append([]string(nil), ch.clients...)}
 		}
 	}
 	return h
@@ -117,7 +118,7 @@ func (a *app) savedOf(ch *chat) savedChat {
 		SessionID: ch.sessionID, Title: ch.title, Updated: ch.updated.UTC(),
 		Draft: ch.input, Usage: ch.usage, CostUSD: ch.costUSD, Turns: ch.turns,
 		Status: ch.status, Running: ch.busy, Permissions: ch.permissions, Model: ch.model,
-		Account: ch.account, UID: ch.uid, AllowRules: append([]string(nil), ch.allowRules...)}
+		Account: ch.account, UID: ch.uid, AllowRules: append([]string(nil), ch.allowRules...), Task: ch.task}
 	for _, m := range ch.msgs {
 		s.Messages = append(s.Messages, savedMessage{Role: m.role, Text: m.text, Tool: m.tool, Images: append([]string(nil), m.images...), Queued: m.queued})
 	}
@@ -162,13 +163,14 @@ func (a *app) restore(h history) error {
 		ch := &chat{id: s.ID, agent: idx, dir: s.Dir, sessionID: s.SessionID,
 			title: s.Title, updated: s.Updated, input: s.Draft, usage: s.Usage,
 			costUSD: s.CostUSD, turns: s.Turns, status: s.Status, permissions: s.Permissions, model: s.Model, account: s.Account, uid: s.UID,
-			allowRules: s.AllowRules}
+			allowRules: s.AllowRules, task: s.Task}
 		if ch.uid == "" {
 			ch.uid = newUID() // archives from before sync
 		}
 		if l, ok := h.Links[ch.uid]; ok {
 			ch.entities, ch.domains = append([]string(nil), l.Entities...), append([]string(nil), l.Domains...)
 			ch.projects = append([]string(nil), l.Projects...)
+			ch.clients = append([]string(nil), l.Clients...)
 		}
 		for _, m := range s.Messages {
 			if m.Role < roleUser || m.Role > roleError {

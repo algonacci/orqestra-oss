@@ -48,6 +48,10 @@ def _note(what):
         f.write("%.3f %s %d %s %s\\n" % (time.time(), name, os.getpid(), what, " ".join(args)[-80:].replace("\\n", " ")))
 _note("start")
 atexit.register(_note, "exit")
+def _hook(t, v, tb):
+    _note("error %s: %s" % (t.__name__, str(v)[:200].replace("\\n", " ")))
+    sys.__excepthook__(t, v, tb)
+sys.excepthook = _hook
 if name == "claude" and "--input-format" in args:
     # Approvals mode (claude_approve.go): the prompt arrives as stream-json.
     prompt = json.loads(sys.stdin.readline())["message"]["content"]

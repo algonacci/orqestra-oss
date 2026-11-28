@@ -104,8 +104,9 @@ type app struct {
 	deleted    map[string]tombstone // uid -> when this device or another deleted it
 	deleting   bool                 // the delete confirmation is open
 	deleteID   int
-	modelMenu  bool // the composer's agent/model popover is open
-	modelAgent int  // the agent the popover's right column shows
+	modelMenu  bool   // the composer's agent/model popover is open
+	modelAgent int    // the agent the popover's right column shows
+	tasks      taskUI // Pekerjaan → Task (tasks.go)
 	// renaming is the chat whose title is being edited in the session list,
 	// 0 for none; renameText is the edit.
 	renaming    int

@@ -26,6 +26,7 @@ type Session struct {
 	Entities         []string
 	Domains          []string
 	Projects         []string
+	Clients          []string
 }
 
 type Tombstone struct {
@@ -45,7 +46,7 @@ func (x Session) fingerprint(pos int) string {
 	h := sha256.New()
 	h.Write(x.Doc)
 	h.Write([]byte{0})
-	h.Write([]byte(strings.Join(x.Entities, ",") + "|" + strings.Join(x.Domains, ",") + "|" + strings.Join(x.Projects, ",")))
+	h.Write([]byte(strings.Join(x.Entities, ",") + "|" + strings.Join(x.Domains, ",") + "|" + strings.Join(x.Projects, ",") + "|" + strings.Join(x.Clients, ",")))
 	h.Write([]byte{byte(pos), byte(pos >> 8), byte(x.LocalID), byte(x.LocalID >> 8)})
 	return hex.EncodeToString(h.Sum(nil))
 }
@@ -102,6 +103,9 @@ func (s *Store) LoadSessions() (Sessions, error) {
 		return out, err
 	}
 	if err := link(`SELECT session_id, project_id FROM session_projects ORDER BY project_id`, func(x *Session, id string) { x.Projects = append(x.Projects, id) }); err != nil {
+		return out, err
+	}
+	if err := link(`SELECT session_id, client_id FROM session_clients ORDER BY client_id`, func(x *Session, id string) { x.Clients = append(x.Clients, id) }); err != nil {
 		return out, err
 	}
 	for i, x := range out.List {
@@ -177,6 +181,14 @@ func (s *Store) SaveSessions(snap Sessions) error {
 		}
 		if _, err := tx.Exec(`DELETE FROM session_projects WHERE session_id = ?`, x.ID); err != nil {
 			return err
+		}
+		if _, err := tx.Exec(`DELETE FROM session_clients WHERE session_id = ?`, x.ID); err != nil {
+			return err
+		}
+		for _, cl := range x.Clients {
+			if _, err := tx.Exec(`INSERT OR IGNORE INTO session_clients(session_id, client_id) SELECT ?, id FROM clients WHERE id = ?`, x.ID, cl); err != nil {
+				return err
+			}
 		}
 		// Links to rows that are not here (yet) are skipped rather than
 		// failing the save: another device's entity can arrive after the

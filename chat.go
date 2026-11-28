@@ -73,6 +73,8 @@ type chat struct {
 	// entities and domains are the session's business context (IDs), set in
 	// the Inspector; local to this device in phase 1.
 	entities, domains, projects []string
+	clients                     []string // client IDs
+	task                        string   // the task this session works on, "" none
 	// attach are images waiting to go with the next message (attach.go).
 	attach    []string
 	attachErr string
