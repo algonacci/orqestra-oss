@@ -385,3 +385,49 @@ func TestNamedThemes(t *testing.T) {
 		seen[th.id] = true
 	}
 }
+
+// a session is renamed from its row's context menu; Enter saves, an
+// empty name keeps the old one, Escape cancels.
+func TestRenameSession(t *testing.T) {
+	a, h := newTestApp(fakeRunner{events: turn("halo dunia", "s-1")})
+	ch := a.cur()
+	ch.input = "tolong cek deploy"
+	a.send()
+	h.drain(t, ch)
+	before := ch.updated
+	a.now = func() time.Time { return before.Add(time.Minute) }
+	tt := ui.NewTester(a.view, 1120, 760)
+	if err := tt.RightClick("tolong cek deploy"); err != nil {
+		t.Fatal(err)
+	}
+	if err := tt.ChooseMenuItem("Ganti nama…"); err != nil {
+		t.Fatalf("%v: %v", err, tt.Menu())
+	}
+	tt.Frame()
+	if a.renaming != ch.id || !tt.HasText("Nama sesi") {
+		t.Fatal("rename field not shown")
+	}
+	tt.Type("Deploy PreLoved") // replaces the selected old title
+	tt.Key(0, ui.KeyEnter)
+	tt.Frame()
+	if ch.title != "Deploy PreLoved" || a.renaming != 0 || !ch.updated.After(before) {
+		t.Fatalf("title %q renaming %d", ch.title, a.renaming)
+	}
+	if a.snapshot().Chats[0].Title != "Deploy PreLoved" {
+		t.Fatal("new title not saved")
+	}
+	a.startRename(ch.id)
+	a.renameText = "  "
+	a.renameChat()
+	if ch.title != "Deploy PreLoved" {
+		t.Fatal("an empty name replaced the title")
+	}
+	a.startRename(ch.id)
+	tt.Frame()
+	tt.Type("lain")
+	tt.Key(0, ui.KeyEscape)
+	tt.Frame()
+	if ch.title != "Deploy PreLoved" || a.renaming != 0 {
+		t.Fatalf("escape: title %q", ch.title)
+	}
+}

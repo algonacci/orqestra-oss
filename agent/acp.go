@@ -38,9 +38,11 @@ import (
 // the first turn of a new session, as with opencode's own runner.
 type ACP struct {
 	IDv, NameV string
-	// Bin is the executable; Args start its ACP server.
-	Bin  string
-	Args []string
+	// Bin is the executable; Args start its ACP server. AltBins are other
+	// names the same CLI is installed under (Cursor: cursor-agent or agent).
+	Bin     string
+	AltBins []string
+	Args    []string
 	// ModelFlag passes Request.Model on the command line (gemini -m);
 	// empty sets it through the protocol after the session starts.
 	ModelFlag string
@@ -49,9 +51,18 @@ type ACP struct {
 	Login string
 }
 
-func (a ACP) ID() string     { return a.IDv }
-func (a ACP) Name() string   { return a.NameV }
-func (a ACP) Binary() string { return a.Bin }
+func (a ACP) ID() string   { return a.IDv }
+func (a ACP) Name() string { return a.NameV }
+
+// Binary is the first of Bin and AltBins found on this device, else Bin.
+func (a ACP) Binary() string {
+	for _, b := range append([]string{a.Bin}, a.AltBins...) {
+		if strings.Contains(lookPath(b), "/") {
+			return b
+		}
+	}
+	return a.Bin
+}
 
 // The ACP agents Orqestra knows. Each needs its CLI installed and signed
 // in; the app lists only the ones on this device.
@@ -63,6 +74,23 @@ var (
 	// Antigravity's CLI (agy) is a separate agent from Gemini CLI, with its
 	// own models.
 	Antigravity = ACP{IDv: "agy", NameV: "Antigravity", Bin: "agy", Args: []string{"acp"}, Login: "run `agy` once in a terminal and sign in"}
+	// DSH (DeepSeek Harness) serves ACP from its shipped "acp" profile. That
+	// profile's acp plugin picks the deepseek-official provider (needs
+	// DEEPSEEK_API_KEY) unless ~/.dsh/profiles/acp/cordis.patch.yml sets
+	// another (docs/agents.md).
+	DSH = ACP{IDv: "dsh", NameV: "DSH", Bin: "dsh", Args: []string{"--profile", "acp"}, Login: "run `dsh tui` once in a terminal and set up a provider"}
+	// Cursor's CLI serves ACP with `cursor-agent acp`; its installer also
+	// names it `agent` (the ACP registry). Its blocking extensions
+	// (cursor/ask_question, cursor/create_plan) get "method not found" like
+	// any request this client does not know.
+	Cursor = ACP{IDv: "cursor", NameV: "Cursor CLI", Bin: "cursor-agent", AltBins: []string{"agent"}, Args: []string{"acp"}, Login: "run `cursor-agent login` in a terminal"}
+	// Cline CLI 3.x: `cline --acp` (docs.cline.bot/usage/acp); credentials
+	// from `cline auth`, or CLINE_API_KEY.
+	Cline = ACP{IDv: "cline", NameV: "Cline", Bin: "cline", Args: []string{"--acp"}, Login: "run `cline auth` in a terminal"}
+	// Command Code (`cmd`) has no ACP server of its own: the community
+	// adapter commandcode-acp (github.com/tariqwest/commandcode-acp) drives
+	// `cmd -p`, as codex-acp does for Codex.
+	CommandCode = ACP{IDv: "commandcode", NameV: "Command Code", Bin: "commandcode-acp", Login: "install commandcode-acp and run `cmd login` in a terminal"}
 	// Codex speaks ACP through Zed's adapter (npm @zed-industries/codex-acp).
 	Codex = ACP{IDv: "codex", NameV: "Codex", Bin: "codex-acp", Login: "run `codex login` in a terminal"}
 )
@@ -122,6 +150,11 @@ type acpConn struct {
 		Prompt      struct {
 			Image bool `json:"image"`
 		} `json:"promptCapabilities"`
+		// Session.Resume (session/resume) continues a session without
+		// replaying it, for agents without loadSession (DSH).
+		Session struct {
+			Resume *struct{} `json:"resume"`
+		} `json:"sessionCapabilities"`
 	}
 	authMethods []struct {
 		Name string `json:"name"`
@@ -158,7 +191,7 @@ func (a ACP) start(ctx context.Context, dir, model string) (*acpConn, error) {
 	}
 	// The process outlives ctx by a moment so a cancelled turn can send
 	// session/cancel; close kills it.
-	cmd := exec.Command(lookPath(a.Bin), args...)
+	cmd := exec.Command(lookPath(a.Binary()), args...)
 	cmd.Dir = dir
 	t := &acpConn{a: a, cmd: cmd, waiting: map[int]chan acpMsg{}, tools: map[string]*acpTool{}, ctx: ctx}
 	cmd.Stderr = &t.stderr
@@ -547,6 +580,13 @@ func (t *acpConn) open(ctx context.Context, dir, resume string) (newSession bool
 	_ = json.Unmarshal(init.Caps, &t.caps)
 	_ = json.Unmarshal(init.AuthMethods, &t.authMethods)
 
+	if resume != "" && !t.caps.LoadSession && t.caps.Session.Resume != nil {
+		if _, err := t.call(ctx, "session/resume", map[string]any{"sessionId": resume, "cwd": dir, "mcpServers": []any{}}); err != nil {
+			return false, t.authHint(fmt.Errorf("resuming session %s: %w", resume, err))
+		}
+		t.session = resume
+		return false, nil
+	}
 	if resume != "" {
 		if !t.caps.LoadSession {
 			return false, fmt.Errorf("%s cannot resume sessions over ACP; start a new chat", t.a.NameV)

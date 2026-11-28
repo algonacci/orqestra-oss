@@ -62,7 +62,7 @@ func (a *app) deleteChat(id int) {
 		}
 		a.deleted[ch.uid] = tombstone{At: a.now().UTC()}
 	}
-	a.logEvent("session.deleted", "session", ch.uid, T("Sesi dihapus · ")+chatTitle(ch), a.ops.owner)
+	a.logChatEvent(ch, "session.deleted", "session", ch.uid, T("Sesi dihapus · ")+chatTitle(ch), a.ops.owner)
 	a.persist()
 }
 

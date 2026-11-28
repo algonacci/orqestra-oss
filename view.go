@@ -48,9 +48,33 @@ func (a *app) chatRow(c *ui.Context, p *palette, i int, ch *chat) {
 	if title == "" {
 		title = T("Sesi baru")
 	}
+	if a.renaming == ch.id {
+		in := ui.TextInputBase(c, &a.renameText).Label(T("Nama sesi")).Placeholder(title).FillWidth().Height(32).
+			Padding(0, 10).Radius(8).Background(p.base).Border(1, p.accent).FontSize(13).TextColor(p.text)
+		if a.renameFocus {
+			a.renameFocus = false
+			in.Focus().SetTextSelection(0, len([]rune(a.renameText)))
+		}
+		in.OnTextKey(func(k ui.TextKey) bool {
+			switch {
+			case k.Key == ui.KeyEnter && k.Mods == 0:
+				a.renameText = k.Text()
+				a.renameChat()
+				return true
+			case k.Key == ui.KeyEscape:
+				a.renaming, a.renameText = 0, ""
+				return true
+			}
+			return false
+		})
+		return
+	}
 	b := ui.ButtonBase(c).FillWidth().Padding(8, 10).Radius(8).Label(title)
 	b.OnClick(func() { a.openSession(i) })
 	b.ContextMenu(func(m *ui.Menu) {
+		if m.Item(T("Ganti nama…")).Disabled(ch.empty()).Chosen() {
+			a.startRename(ch.id)
+		}
 		if m.Item(T("Hapus sesi…")).Disabled(ch.busy || ch.empty()).Chosen() {
 			a.askDelete(ch.id)
 		}

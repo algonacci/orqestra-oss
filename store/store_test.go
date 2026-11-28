@@ -303,3 +303,24 @@ func TestProjectsAndSessionLinks(t *testing.T) {
 		t.Fatalf("%+v", got.List[0])
 	}
 }
+
+// A path with "#", "?", "%" or spaces opens the file it names.
+func TestOpenOddPath(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "a#b?c %41 d")
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(dir, "orq#1.db")
+	s, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.Close()
+	if _, err := os.Stat(path); err != nil {
+		t.Fatalf("database not at its path: %v", err)
+	}
+	entries, _ := os.ReadDir(filepath.Dir(dir))
+	if len(entries) != 1 {
+		t.Fatalf("stray files next to the folder: %v", entries)
+	}
+}

@@ -101,7 +101,12 @@ type app struct {
 	deleteID   int
 	modelMenu  bool // the composer's agent/model popover is open
 	modelAgent int  // the agent the popover's right column shows
-	folders    folderState
+	// renaming is the chat whose title is being edited in the session list,
+	// 0 for none; renameText is the edit.
+	renaming    int
+	renameText  string
+	renameFocus bool // focus the field on its first frame (a closing menu gives the focus back to the composer)
+	folders     folderState
 	// browseFolder shows the native folder dialog from a goroutine; nil in
 	// tests and before the window exists.
 	browseFolder func(start string) (string, bool)

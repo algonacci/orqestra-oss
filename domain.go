@@ -23,8 +23,10 @@ func (a *app) domainView(c *ui.Context, p *palette) {
 		return
 	}
 	_ = key
+	id := a.route.id
 	page(c, p, name, desc, func() {
 		ghostButton(c, p, T("Atur domain"), func() { a.navigate(route{view: viewDomains}) })
+		primaryButton(c, p, T("Sesi baru di domain ini"), func() { a.sessionInDomain(id, name) })
 	}, func() {
 		card(c, p, T("SESI AGENT"), func() {
 			shown := 0
@@ -41,7 +43,7 @@ func (a *app) domainView(c *ui.Context, p *palette) {
 				shown++
 			}
 			if shown == 0 {
-				empty(c, p, T("Belum ada sesi di domain ini"), T("Buka sebuah sesi, lalu centang domain ini di Inspector."))
+				empty(c, p, T("Belum ada sesi di domain ini"), T("Mulai dengan \"Sesi baru di domain ini\", atau centang domain ini di Inspector sebuah sesi."))
 			}
 		}).FillWidth()
 		card(c, p, T("ENTITAS YANG IKUT"), func() {
@@ -110,4 +112,25 @@ func (a *app) plannedView(c *ui.Context, p *palette) {
 			})
 		}).FillWidth()
 	})
+}
+
+// sessionInDomain opens Agent → Sesi on an empty session linked to the
+// domain, and to the entity in scope so it stays in view.
+func (a *app) sessionInDomain(domainID, name string) {
+	if a.closed || a.quitting || a.modal() {
+		return
+	}
+	a.freshSession()
+	ch := a.cur()
+	if a.route.view != viewSessions || !ch.empty() {
+		return
+	}
+	if !contains(ch.domains, domainID) {
+		a.toggleSessionLink(ch, &ch.domains, domainID, "domain "+name)
+	}
+	if e := a.prefs.Scope; e != "" && !contains(ch.entities, e) {
+		ename, _ := a.scopeEntity()
+		a.toggleSessionLink(ch, &ch.entities, e, T("entitas ")+ename)
+	}
+	ch.focus = true
 }

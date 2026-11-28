@@ -443,6 +443,30 @@ func ago(now, t time.Time) string {
 	return t.In(now.Location()).Format("2 Jan")
 }
 
+// startRename edits a session's title in place in the session list (the
+// title comes from the first message).
+func (a *app) startRename(id int) {
+	for _, ch := range a.chats {
+		if ch.id == id && !a.quitting {
+			a.renaming, a.renameText, a.renameFocus = id, ch.title, true
+		}
+	}
+}
+
+// renameChat saves the edited title. An empty one keeps the old title; the
+// session counts as updated so another device takes the new name.
+func (a *app) renameChat() {
+	id, title := a.renaming, strings.TrimSpace(strings.ReplaceAll(a.renameText, "\n", " "))
+	a.renaming, a.renameText = 0, ""
+	for _, ch := range a.chats {
+		if ch.id == id && title != "" && title != ch.title {
+			ch.title = title
+			ch.updated = a.now()
+			a.persist()
+		}
+	}
+}
+
 func chatTitle(ch *chat) string {
 	if ch.title == "" {
 		return T("Sesi baru")

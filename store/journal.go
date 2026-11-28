@@ -22,6 +22,16 @@ func (s *Store) StartRun(r Run) error {
 	return err
 }
 
+// RunTotals sums the tokens and cost of the finished runs of one session,
+// for an agent that reports session totals (opencode) rather than a turn's.
+func (s *Store) RunTotals(sessionID string) (Run, error) {
+	var r Run
+	err := s.db.QueryRow(`SELECT coalesce(sum(input_tokens), 0), coalesce(sum(output_tokens), 0), coalesce(sum(cache_read_tokens), 0),
+		coalesce(sum(cache_write_tokens), 0), coalesce(sum(cost_usd), 0) FROM agent_runs WHERE session_id = ? AND ended_at IS NOT NULL`, sessionID).
+		Scan(&r.Input, &r.Output, &r.CacheRead, &r.CacheWrite, &r.CostUSD)
+	return r, err
+}
+
 func (s *Store) FinishRun(r Run) error {
 	_, err := s.db.Exec(`UPDATE agent_runs SET status = ?, error = ?, input_tokens = ?, output_tokens = ?, cache_read_tokens = ?,
 		cache_write_tokens = ?, cost_usd = ?, ended_at = ? WHERE id = ?`,

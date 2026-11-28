@@ -31,5 +31,13 @@ func init() {
 		"terpasang":                     "installed",
 		"tidak terpasang di device ini": "not installed on this device",
 		"tidak terpasang":               "not installed",
+
+		// session rename (view.go)
+		"Ganti nama…": "Rename…",
+		"Nama sesi":   "Session name",
+
+		// new session from a domain page (domain.go)
+		"Sesi baru di domain ini": "New session in this domain",
+		"Mulai dengan \"Sesi baru di domain ini\", atau centang domain ini di Inspector sebuah sesi.": "Start one with \"New session in this domain\", or tick this domain in a session's Inspector.",
 	})
 }

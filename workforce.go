@@ -122,6 +122,8 @@ func (a *app) runsView(c *ui.Context, p *palette) {
 				ch, idx := a.chatByUID(r.SessionID)
 				if ch != nil {
 					title = chatTitle(ch)
+				} else if strings.HasPrefix(r.SessionID, "cli:") {
+					title = "orq · " + title // recorded by `orq run`, no chat in the app
 				}
 				b := ui.ButtonBase(c).FillWidth().Padding(5, 8).Radius(6).Label("Run " + title)
 				if idx >= 0 {

@@ -14,7 +14,7 @@ orq agents [--format jsonl]
 orq accounts
 orq run --agent <id> [--account NAME] [--dir D] [--session ID] [--model M]
         [--format jsonl|text] [--permission-mode MODE] [--dev-commands]
-        [--allow RULE,…] [--auto] [prompt…]
+        [--allow RULE,…] [--auto] [--no-record] [prompt…]
 ```
 
 - `orq agents` — every agent Orqestra knows and whether it is installed.
@@ -25,7 +25,7 @@ orq run --agent <id> [--account NAME] [--dir D] [--session ID] [--model M]
 
 | Flag | For |
 |---|---|
-| `--agent` | `claude` (default), `opencode`, `pi`, `omp`, `gemini`, `kimi`, `codex`, `qwen`, `goose` |
+| `--agent` | `claude` (default), `opencode`, `pi`, `omp`, `gemini`, `agy`, `kimi`, `codex`, `qwen`, `goose`, `dsh`, `cursor`, `cline`, `commandcode` (see `orq agents`) |
 | `--dir` | the folder the agent runs in (default `.`) |
 | `--session` | continue that agent session (the `session_id` of an earlier `done` event) |
 | `--model` | in the agent's own syntax (`opus`, `provider/model`, …) |
@@ -34,6 +34,12 @@ orq run --agent <id> [--account NAME] [--dir D] [--session ID] [--model M]
 | `--dev-commands` | Claude: allow build/test/lint/read-only git commands |
 | `--allow` | Claude: extra permission rules, e.g. `Bash(make test:*)` |
 | `--auto` | opencode: approve everything not explicitly denied |
+| `--no-record` | do not record the run in the app |
+
+Each run is recorded in the Orqestra app's database on this device, so it
+shows on the Runs page (marked `orq ·`), in the day's cost and on the Command
+Center, as session `cli:<session_id>`. Nothing is recorded, and no database
+is created, on a machine where the app has never run.
 
 Headless, nobody can answer a permission prompt: what would be asked is
 denied and reported as a `denied` event.

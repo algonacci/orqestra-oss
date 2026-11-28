@@ -20,6 +20,33 @@ because it is the same program.
 | Qwen Code | `qwen --acp` | idem | idem | queued | ✓ |
 | Goose | `goose acp` | idem | idem | queued | ✓ |
 | Antigravity | `agy acp` | idem | idem | queued | ✓ |
+| DSH | `dsh --profile acp` (resumes with `session/resume`) | idem | idem | queued | ✓ |
+| Cursor CLI | `cursor-agent acp` (or `agent acp`) | idem | idem | queued | ✓ |
+| Cline | `cline --acp` | idem | idem | queued | ✓ |
+| Command Code | `commandcode-acp` (community adapter, [tariqwest/commandcode-acp](https://github.com/tariqwest/commandcode-acp)) | idem | idem | queued | ✓ |
+
+Antigravity and DSH were checked live (two turns across processes, context
+and instructions kept). Cursor CLI, Cline and Command Code follow their
+published ACP commands and have not been run against Orqestra yet: if one
+misbehaves, please open an issue with the error the session shows.
+
+**DSH setup.** The `acp` profile's own plugin picks the `deepseek-official`
+provider, which needs `DEEPSEEK_API_KEY`. To use another provider, set it
+for that plugin in `~/.dsh/profiles/acp/cordis.patch.yml`, for example:
+
+```yaml
+- id: acp
+  name: "@deepseek-ai/dsh-acp"
+  config:
+    provider: deepseek-account
+    model: deepseek-flash
+```
+
+DSH does not report token usage, so its runs cost $0 in Orqestra.
+
+**Cursor CLI** may ask questions or propose plans through its own ACP
+extensions (`cursor/ask_question`, `cursor/create_plan`). Orqestra does not
+show those yet; it answers "not supported" and the agent carries on.
 
 "Queued" means a message you send while the agent works is sent as the next
 turn when this one ends.

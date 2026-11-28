@@ -156,7 +156,7 @@ func (a *app) toggleSessionLink(ch *chat, list *[]string, id, what string) {
 	} else {
 		*list = append(*list, id)
 	}
-	a.logEvent("session.context", "session", ch.uid, T("Sesi ")+chatTitle(ch)+" "+verb+" "+what, a.ops.owner)
+	a.logChatEvent(ch, "session.context", "session", ch.uid, T("Sesi ")+chatTitle(ch)+" "+verb+" "+what, a.ops.owner)
 	a.persist()
 }
 

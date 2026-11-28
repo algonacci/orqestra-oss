@@ -292,7 +292,7 @@ func (a *app) openProjectChat(id string, dev bool) {
 		p.MainSession = ch.uid
 		_ = a.saveProject(p, "project.support_chat", T("Chat support dibuat · ")+p.Name)
 	} else {
-		a.logEvent("project.dev_session", "session", ch.uid, T("Sesi development · ")+p.Name, a.ops.owner)
+		a.logChatEvent(ch, "project.dev_session", "session", ch.uid, T("Sesi development · ")+p.Name, a.ops.owner)
 	}
 	a.persist()
 	a.navigate(route{view: viewSessions})

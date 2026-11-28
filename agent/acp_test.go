@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -50,8 +51,9 @@ func fakeACPAgent(scenario string) {
 		switch method {
 		case "initialize":
 			send(map[string]any{"id": id, "result": map[string]any{"protocolVersion": 1,
-				"agentCapabilities": map[string]any{"loadSession": scenario != "noload", "promptCapabilities": map[string]any{"image": true}},
-				"authMethods":       []any{map[string]any{"id": "login", "name": "Login"}}}})
+				"agentCapabilities": map[string]any{"loadSession": scenario != "noload" && scenario != "resume", "promptCapabilities": map[string]any{"image": true},
+					"sessionCapabilities": map[string]any{"resume": resumeCap(scenario)}},
+				"authMethods": []any{map[string]any{"id": "login", "name": "Login"}}}})
 		case "session/new":
 			if scenario == "noauth" {
 				send(map[string]any{"id": id, "error": map[string]any{"code": -32000, "message": "API key is missing or not configured."}})
@@ -59,6 +61,12 @@ func fakeACPAgent(scenario string) {
 			}
 			send(map[string]any{"id": id, "result": map[string]any{"sessionId": "s1",
 				"models": map[string]any{"availableModels": []any{map[string]any{"modelId": "fast", "name": "Fast"}}, "currentModelId": "fast"}}})
+		case "session/resume": // continues without replaying, unlike session/load
+			if scenario != "resume" {
+				send(map[string]any{"id": id, "error": map[string]any{"code": -32601, "message": "unexpected session/resume"}})
+				continue
+			}
+			send(map[string]any{"id": id, "result": map[string]any{}})
 		case "session/load":
 			chunk("OLD HISTORY")
 			send(map[string]any{"id": id, "result": map[string]any{}})
@@ -70,6 +78,17 @@ func fakeACPAgent(scenario string) {
 			text := blocks[0].(map[string]any)["text"].(string)
 			switch scenario {
 			case "empty":
+				send(map[string]any{"id": id, "result": map[string]any{"stopReason": "end_turn"}})
+				continue
+			case "extension": // a blocking request this client does not know (Cursor's cursor/ask_question)
+				send(map[string]any{"id": 901, "method": "cursor/ask_question", "params": map[string]any{"question": "?"}})
+				var reply map[string]any
+				for reply == nil {
+					if r := next(); r["method"] == nil && fmt.Sprint(r["id"]) == "901" {
+						reply = r
+					}
+				}
+				chunk(fmt.Sprintf("reply-error=%v", reply["error"] != nil))
 				send(map[string]any{"id": id, "result": map[string]any{"stopReason": "end_turn"}})
 				continue
 			case "cancel":
@@ -191,7 +210,12 @@ func TestACPResumeDropsReplay(t *testing.T) {
 	if events[0].Kind == Session {
 		t.Fatal("a resumed session announced itself as new")
 	}
-	ev, _ := runACP(t, fakeACP(t, "noload"), context.Background(), Request{Prompt: "x", SessionID: "s1"})
+	// Without loadSession, session/resume continues the session (DSH).
+	ev, text := runACP(t, fakeACP(t, "resume"), context.Background(), Request{Prompt: "lanjut", SessionID: "s1", System: "HARNESS"})
+	if last := ev[len(ev)-1]; last.Kind != Done || !strings.HasPrefix(text, "host=false") {
+		t.Fatalf("resume %+v text %q", last, text)
+	}
+	ev, _ = runACP(t, fakeACP(t, "noload"), context.Background(), Request{Prompt: "x", SessionID: "s1"})
 	if last := ev[len(ev)-1]; last.Kind != Error || !strings.Contains(last.Text, "cannot resume sessions") {
 		t.Fatalf("noload %+v", last)
 	}
@@ -252,5 +276,42 @@ func TestRunnersHaveUniqueIDs(t *testing.T) {
 	}
 	if r, ok := ByID(Runners(), "omp"); !ok || r.Name() != "oh-my-pi" {
 		t.Fatalf("omp %v %v", r, ok)
+	}
+}
+
+// resumeCap advertises session/resume only in the "resume" scenario.
+func resumeCap(scenario string) any {
+	if scenario == "resume" {
+		return map[string]any{}
+	}
+	return nil
+}
+
+// An agent installed under another name (Cursor: agent rather than
+// cursor-agent) is found by that name.
+func TestACPAltBinary(t *testing.T) {
+	dir := t.TempDir()
+	alt := filepath.Join(dir, "orq-alt-agent")
+	if err := os.WriteFile(alt, []byte("#!/bin/sh\n"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", dir)
+	a := ACP{IDv: "x", NameV: "X", Bin: "orq-no-such-agent", AltBins: []string{"orq-alt-agent"}}
+	if a.Binary() != "orq-alt-agent" || !Installed(a) || BinaryPath(a) != alt {
+		t.Fatalf("binary %q installed %v path %q", a.Binary(), Installed(a), BinaryPath(a))
+	}
+	if b := (ACP{Bin: "orq-no-such-agent"}).Binary(); b != "orq-no-such-agent" {
+		t.Fatalf("missing binary %q", b)
+	}
+}
+
+// A blocking extension request the client does not know is answered with
+// an error, so the agent goes on instead of waiting forever.
+func TestACPUnknownRequestAnswered(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	ev, text := runACP(t, fakeACP(t, "extension"), ctx, Request{Prompt: "x"})
+	if last := ev[len(ev)-1]; last.Kind != Done || text != "reply-error=true" {
+		t.Fatalf("last %+v text %q", last, text)
 	}
 }

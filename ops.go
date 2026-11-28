@@ -70,8 +70,24 @@ func (a *app) write(fn func(*store.Store) error) {
 
 // logEvent appends to the operational journal.
 func (a *app) logEvent(kind, subjectKind, subjectID, summary string, actor string) {
+	a.logChatEvent(nil, kind, subjectKind, subjectID, summary, actor)
+}
+
+// logChatEvent records an event that comes from session ch with the
+// session's first entity and domain on it: the entity scope then still
+// finds the event after the session is deleted, and approval events, whose
+// subject is the approval rather than the session, show in scope at all.
+func (a *app) logChatEvent(ch *chat, kind, subjectKind, subjectID, summary string, actor string) {
 	e := store.Event{ID: store.NewID(), Kind: kind, SubjectKind: subjectKind, SubjectID: subjectID,
 		Actor: actor, Summary: summary, At: a.now()}
+	if ch != nil {
+		if len(ch.entities) > 0 {
+			e.EntityID = ch.entities[0]
+		}
+		if len(ch.domains) > 0 {
+			e.DomainID = ch.domains[0]
+		}
+	}
 	a.ops.events = append([]store.Event{e}, a.ops.events...)
 	if len(a.ops.events) > eventKeep {
 		a.ops.events = a.ops.events[:eventKeep]
@@ -137,11 +153,11 @@ func (a *app) finishRun(ch *chat, status, errText string) {
 		}
 		switch status {
 		case "done":
-			a.logEvent("run.done", "session", ch.uid, Tf("%s selesai · %s", a.runnerOf(ch).Name(), title), "")
+			a.logChatEvent(ch, "run.done", "session", ch.uid, Tf("%s selesai · %s", a.runnerOf(ch).Name(), title), "")
 		case "error":
-			a.logEvent("run.failed", "session", ch.uid, Tf("%s gagal · %s", a.runnerOf(ch).Name(), title), "")
+			a.logChatEvent(ch, "run.failed", "session", ch.uid, Tf("%s gagal · %s", a.runnerOf(ch).Name(), title), "")
 		case "stopped":
-			a.logEvent("run.stopped", "session", ch.uid, Tf("%s dihentikan · %s", a.runnerOf(ch).Name(), title), a.ops.owner)
+			a.logChatEvent(ch, "run.stopped", "session", ch.uid, Tf("%s dihentikan · %s", a.runnerOf(ch).Name(), title), a.ops.owner)
 		}
 		return
 	}
@@ -154,7 +170,7 @@ func (a *app) requestApproval(ch *chat, r agent.ApprovalRequest) func(status str
 		Tool: r.Tool, Summary: summary(r.Summary, 500), Status: "pending", Requested: a.now()}
 	a.write(func(s *store.Store) error { return s.RequestApproval(ap) })
 	a.addInbox("approval", "approval", ap.ID, ch, Tf("%s minta izin · %s", a.runnerOf(ch).Name(), r.Tool), r.Summary)
-	a.logEvent("approval.requested", "approval", ap.ID, Tf("%s minta izin %s: %s", a.runnerOf(ch).Name(), r.Tool, summary(r.Summary, 80)), "")
+	a.logChatEvent(ch, "approval.requested", "approval", ap.ID, Tf("%s minta izin %s: %s", a.runnerOf(ch).Name(), r.Tool, summary(r.Summary, 80)), "")
 	closed := false
 	return func(status string) {
 		if closed {
@@ -169,7 +185,7 @@ func (a *app) requestApproval(ch *chat, r agent.ApprovalRequest) func(status str
 		a.write(func(s *store.Store) error { return s.DecideApproval(ap.ID, status, by, at) })
 		a.resolveInbox(func(i store.InboxItem) bool { return i.SubjectID == ap.ID })
 		label := map[string]string{"approved": T("diizinkan"), "approved_always": T("diizinkan terus"), "denied": T("ditolak"), "expired": T("kedaluwarsa")}[status]
-		a.logEvent("approval."+status, "approval", ap.ID, r.Tool+" "+label+": "+summary(r.Summary, 80), by)
+		a.logChatEvent(ch, "approval."+status, "approval", ap.ID, r.Tool+" "+label+": "+summary(r.Summary, 80), by)
 	}
 }
 

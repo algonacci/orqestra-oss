@@ -67,7 +67,8 @@ architecture and the roadmap. Coding agents working on this repo: read
 - [x] opencode (`opencode run --format json`)
 - [x] pi and oh-my-pi (`-p --mode json`)
 - [x] Any **ACP** agent (Agent Client Protocol over stdio): Gemini CLI, Kimi
-      CLI, Codex (`codex-acp`), Qwen Code, Goose, Antigravity (`agy`) — one adapter, permission
+      CLI, Codex (`codex-acp`), Qwen Code, Goose, Antigravity (`agy`), DSH, Cursor CLI, Cline,
+      Command Code — one adapter, permission
       prompts in the app, session resume
 - [x] The model picker lists only agents installed on this machine, agents
       left and models right, with logos and favorite models

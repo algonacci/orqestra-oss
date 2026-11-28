@@ -609,3 +609,37 @@ func TestAgentRoomOpensFreshSession(t *testing.T) {
 		t.Fatalf("empty session not reused: %d chats %v active %d route %+v", len(a.chats), titles, a.active, a.route)
 	}
 }
+
+// a domain page starts a session already linked to that domain (and
+// to the entity in scope, so the session stays in view).
+func TestSessionFromDomainPage(t *testing.T) {
+	a, h, _ := storeApp(t, fakeRunner{name: "claude", events: turn("halo dunia", "s-1")})
+	old := a.cur()
+	old.input = "sesi lama"
+	a.send()
+	h.drain(t, old)
+	sales := a.ops.domains[0]
+	a.forms.entityName = "Acme"
+	a.addEntity()
+	entity := a.ops.entities[len(a.ops.entities)-1]
+	a.prefs.Scope = entity.ID
+	a.route = route{view: viewDomain, id: sales.ID}
+	tt := ui.NewTester(a.view, 1280, 820)
+	if err := tt.Click("Sesi baru di domain ini"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	ch := a.cur()
+	if ch == old || !ch.empty() || a.route.view != viewSessions {
+		t.Fatalf("no fresh session: route %v", a.route)
+	}
+	if !contains(ch.domains, sales.ID) || !contains(ch.entities, entity.ID) || contains(old.domains, sales.ID) {
+		t.Fatalf("links: domains %v entities %v", ch.domains, ch.entities)
+	}
+	// The domain page lists it.
+	a.route = route{view: viewDomain, id: sales.ID}
+	tt.Frame()
+	if !tt.HasText("Sesi baru") {
+		t.Fatalf("domain page: %v", tt.Texts())
+	}
+}

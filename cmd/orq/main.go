@@ -21,6 +21,7 @@ import (
 	"path/filepath"
 	"strings"
 	"syscall"
+	"time"
 
 	"github.com/algonacci/orqestra-oss/agent"
 )
@@ -52,7 +53,7 @@ const usage = `orq — drive coding agents with one JSON event format
   orq agents [--format jsonl]
   orq accounts
   orq run --agent <id> [--account NAME] [--dir D] [--session ID] [--model M] [--format jsonl|text]
-          [--permission-mode MODE] [--dev-commands] [--allow RULE,…] [--auto] [prompt…]
+          [--permission-mode MODE] [--dev-commands] [--allow RULE,…] [--auto] [--no-record] [prompt…]
 
 claude --dev-commands lets build/test/lint/read-only git commands run without a
 prompt (agent.DevCommands); --allow adds Claude permission rules such as
@@ -61,6 +62,9 @@ prompt (agent.DevCommands); --allow adds Claude permission rules such as
 The prompt is the remaining arguments, or stdin. jsonl prints one event per
 line: {"v":1,"kind":"session|text_delta|text|tool|denied|done|error",...}.
 Continue a conversation with the session_id from the done event.
+Each run is recorded in the Orqestra app's database (Run, cost, Command
+Center) as session "cli:<session_id>", when the app has one on this device;
+--no-record skips it.
 `
 
 func run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.Writer,
@@ -170,6 +174,7 @@ func runTurn(ctx context.Context, args []string, stdin io.Reader, stdout, stderr
 	fs.BoolVar(&opts.auto, "auto", false, "opencode: auto-approve permissions not explicitly denied")
 	devCommands := fs.Bool("dev-commands", false, "claude: allow build/test/lint/read-only git commands")
 	allow := fs.String("allow", "", "claude: extra --allowedTools rules, comma-separated")
+	noRecord := fs.Bool("no-record", false, "do not record the run in the Orqestra app's database")
 	if err := fs.Parse(args); err != nil {
 		return 2
 	}
@@ -233,14 +238,24 @@ func runTurn(ctx context.Context, args []string, stdin io.Reader, stdout, stderr
 			allowed = append(allowed, rule)
 		}
 	}
+	started := time.Now()
+	sessionID := *session
 	r.Run(ctx, agent.Request{Prompt: prompt, Dir: abs, SessionID: *session, Model: *model, ConfigDir: configDir, AllowedTools: allowed}, func(e agent.Event) {
 		last = e
+		if e.SessionID != "" {
+			sessionID = e.SessionID
+		}
 		if *format == "jsonl" {
 			_ = enc.Encode(e.ToWire(r.ID()))
 			return
 		}
 		tw.write(e)
 	})
+	if !*noRecord {
+		if err := recordRun(ctx, r.ID(), sessionID, *model, *account, prompt, last, started); err != nil {
+			fmt.Fprintf(stderr, "orq: run not recorded in Orqestra: %v\n", err)
+		}
+	}
 	switch {
 	case last.Kind == agent.Done:
 		return 0

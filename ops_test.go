@@ -103,3 +103,48 @@ func TestFailedRunWaitsInInboxUntilOpened(t *testing.T) {
 		t.Fatal("opening the session did not acknowledge the failure")
 	}
 }
+
+// events from a session carry its entity, so the entity scope still
+// shows them after the session is deleted, and approval events (subject:
+// the approval) show in scope at all, also after a reload from the store.
+func TestScopedEventsOutliveTheirSession(t *testing.T) {
+	a, h, st := storeApp(t, fakeRunner{name: "claude", events: turn("halo dunia", "s-1")})
+	a.forms.entityName = "Acme"
+	a.addEntity()
+	acme := a.ops.entities[len(a.ops.entities)-1].ID
+	ch := a.cur()
+	ch.entities = []string{acme}
+	ch.input = "kerjakan"
+	a.send()
+	h.drain(t, ch)
+	done := a.requestApproval(ch, agent.ApprovalRequest{Tool: "Bash", Summary: "npm test"})
+	done("approved")
+	a.openChat(0, "/")
+	a.deleteChat(ch.id)
+	a.prefs.Scope = acme
+	kinds := func(evs []store.Event) map[string]bool {
+		m := map[string]bool{}
+		for _, e := range evs {
+			m[e.Kind] = true
+		}
+		return m
+	}
+	for _, src := range []string{"memory", "store"} {
+		if src == "store" {
+			if err := a.loadOps(st); err != nil {
+				t.Fatal(err)
+			}
+		}
+		k := kinds(a.scopedEvents())
+		if !k["run.done"] || !k["approval.requested"] || !k["approval.approved"] || !k["session.deleted"] {
+			t.Fatalf("%s: scoped events %v", src, k)
+		}
+	}
+	// Another entity's scope does not see them.
+	a.forms.entityName = "Globex"
+	a.addEntity()
+	a.prefs.Scope = a.ops.entities[len(a.ops.entities)-1].ID
+	if k := kinds(a.scopedEvents()); k["run.done"] || k["approval.requested"] {
+		t.Fatalf("leaked into another scope: %v", k)
+	}
+}
