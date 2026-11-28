@@ -394,3 +394,34 @@ func TestACPAuthenticate(t *testing.T) {
 		t.Fatalf("authenticated: %+v", ev[len(ev)-1])
 	}
 }
+
+// Bin folders that exist go to the end of PATH, once; the shell's own
+// order stays in front.
+func TestExtendedPath(t *testing.T) {
+	exists := func(d string) bool { return d != "/nix/var/nix/profiles/default/bin" }
+	got := extendedPath("/usr/bin:/opt/homebrew/bin", "/home/u", "u", exists)
+	parts := strings.Split(got, ":")
+	if parts[0] != "/usr/bin" || parts[1] != "/opt/homebrew/bin" || strings.Count(got, "/opt/homebrew/bin") != 1 || strings.Contains(got, "/nix/var") {
+		t.Fatalf("path %s", got)
+	}
+	if !strings.Contains(got, "/home/u/.local/bin") || !strings.Contains(got, "/etc/profiles/per-user/u/bin") {
+		t.Fatalf("missing per-user dirs: %s", got)
+	}
+}
+
+// ProbeModels reads an agent's models from a session opened only for that,
+// before any turn, and Models remembers them.
+func TestACPProbeModels(t *testing.T) {
+	a := fakeACP(t, "ok")
+	a.IDv = "probe-fake"
+	if ms, _ := a.Models(context.Background()); len(ms) != 1 {
+		t.Fatalf("before probing: %v", ms)
+	}
+	ms, err := a.ProbeModels(context.Background())
+	if err != nil || len(ms) != 2 || ms[1].ID != "fast" {
+		t.Fatalf("probe: %v %v", ms, err)
+	}
+	if again, _ := a.Models(context.Background()); len(again) != 2 {
+		t.Fatalf("not remembered: %v", again)
+	}
+}

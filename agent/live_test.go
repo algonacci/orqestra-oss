@@ -117,6 +117,7 @@ func TestLiveACP(t *testing.T) {
 	if os.Getenv("ORQESTRA_LIVE") == "" {
 		t.Skip("set ORQESTRA_LIVE=1 to call the real agent CLIs")
 	}
+	ExtendPath() // as the app does at start: run it with PATH=/usr/bin:/bin to test a Finder start
 	agents := []ACP{{IDv: "opencode-acp", NameV: "opencode (ACP)", Bin: "opencode", Args: []string{"acp"}}}
 	for _, r := range Runners() {
 		if a, ok := r.(ACP); ok && Installed(a) {
@@ -157,6 +158,36 @@ func TestLiveACP(t *testing.T) {
 			if session != first || !contains(text, "ZEBRA") || !contains(text, "PELANGI") {
 				t.Fatalf("session %s→%s reply %q", first, session, text)
 			}
+		})
+	}
+}
+
+// TestLiveProbeModels lists each installed ACP agent's models without a
+// turn, as the picker does (ORQESTRA_LIVE_ACP limits the agents).
+func TestLiveProbeModels(t *testing.T) {
+	if os.Getenv("ORQESTRA_LIVE") == "" {
+		t.Skip("set ORQESTRA_LIVE=1 to call the real agent CLIs")
+	}
+	ExtendPath()
+	only := os.Getenv("ORQESTRA_LIVE_ACP")
+	for _, r := range Runners() {
+		a, ok := r.(ACP)
+		if !ok || !Installed(a) || (only != "" && !strings.Contains(","+only+",", ","+a.IDv+",")) {
+			continue
+		}
+		t.Run(a.IDv, func(t *testing.T) {
+			ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+			defer cancel()
+			ms, err := a.ProbeModels(ctx)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var ids []string
+			for _, m := range ms {
+				ids = append(ids, m.ID)
+			}
+			// An agent may offer no choice over ACP (DSH: its profile picks).
+			t.Logf("%d models: %v", len(ms), ids)
 		})
 	}
 }

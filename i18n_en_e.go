@@ -28,6 +28,7 @@ func init() {
 		"Tampilkan %s di pemilih":       "Show %s in the picker",
 		"bawaan sesi baru":              "new-session default",
 		"memuat…":                       "loading…",
+		"Muat daftar model %s":          "Load %s models",
 		"terpasang":                     "installed",
 		"tidak terpasang di device ini": "not installed on this device",
 		"tidak terpasang":               "not installed",

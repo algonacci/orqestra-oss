@@ -95,7 +95,9 @@ var (
 	// adapter commandcode-acp (github.com/tariqwest/commandcode-acp) drives
 	// `cmd -p`, as codex-acp does for Codex.
 	CommandCode = ACP{IDv: "commandcode", NameV: "Command Code", Bin: "commandcode-acp", Login: "install commandcode-acp and run `cmd login` in a terminal"}
-	// Codex speaks ACP through Zed's adapter (npm @zed-industries/codex-acp).
+	// Codex speaks ACP through the adapter @agentclientprotocol/codex-acp
+	// (it replaced @zed-industries/codex-acp; it bundles Codex and uses the
+	// ChatGPT login in ~/.codex; CODEX_PATH runs another Codex binary).
 	Codex = ACP{IDv: "codex", NameV: "Codex", Bin: "codex-acp", Login: "run `codex login` in a terminal"}
 )
 
@@ -160,6 +162,7 @@ type acpConn struct {
 		// replaying it, for agents without loadSession (DSH).
 		Session struct {
 			Resume *struct{} `json:"resume"`
+			Close  *struct{} `json:"close"`
 		} `json:"sessionCapabilities"`
 	}
 	authMethods []struct {
@@ -576,7 +579,9 @@ func (t *acpConn) readConfig(raw json.RawMessage) {
 		}
 		if len(t.models) == 0 {
 			for _, v := range o.Options {
-				t.models = append(t.models, Model{ID: v.Value, Label: v.Value})
+				if v.Value != "" {
+					t.models = append(t.models, Model{ID: v.Value, Label: v.Value})
+				}
 			}
 		}
 	}
@@ -678,6 +683,9 @@ func (t *acpConn) readSession(res json.RawMessage) {
 	if s.Models != nil {
 		t.models, t.listed = nil, map[string]bool{}
 		for _, m := range s.Models.Available {
+			if m.ModelID == "" {
+				continue // DSH lists one without an ID: the default, already first
+			}
 			label := m.ModelID
 			if m.Name != "" && m.Name != m.ModelID {
 				label = m.Name + " · " + m.ModelID
@@ -916,4 +924,34 @@ func (t *acpConn) askOwner(q Ask) AskAnswer {
 		ans.Cancelled = true
 	}
 	return ans
+}
+
+// ProbeModels opens a session in a temporary folder only to read the
+// models the agent offers (an ACP agent
+// knows its models only from a session), closes it where the agent can (session/close), and
+// remembers the list for Models.
+func (a ACP) ProbeModels(ctx context.Context) ([]Model, error) {
+	dir, err := os.MkdirTemp("", "orqestra-models-")
+	if err != nil {
+		return nil, err
+	}
+	defer os.RemoveAll(dir)
+	t, err := a.start(ctx, dir, "")
+	if err != nil {
+		return nil, err
+	}
+	defer t.close()
+	if _, err := t.open(ctx, dir, ""); err != nil {
+		return nil, err
+	}
+	t.mu.Lock()
+	models, session, canClose := append([]Model(nil), t.models...), t.session, t.caps.Session.Close != nil
+	t.mu.Unlock()
+	if canClose {
+		_, _ = t.call(ctx, "session/close", map[string]any{"sessionId": session})
+	}
+	if len(models) > 0 {
+		acpModels.Store(a.IDv, models)
+	}
+	return a.Models(ctx)
 }

@@ -328,6 +328,13 @@ func (a *app) agentCard(c *ui.Context, p *palette, i int, r agent.Runner) {
 			if e := a.catalog.errs[id]; e != "" {
 				ui.Text(c, T("daftar model gagal")).FontSize(11).TextColor(p.warn).Tooltip(e)
 			}
+			if _, ok := r.(agent.ModelProber); ok && len(a.catalog.models[id]) <= 1 {
+				if a.catalog.loading[id] {
+					ui.Text(c, T("memuat…")).FontSize(11).TextColor(p.faint)
+				} else {
+					link(c, p, Tf("Muat daftar model %s", r.Name()), func() { a.probeModels(i) })
+				}
+			}
 		})
 		ui.Row(c).FillWidth().Gap(10).AlignItems(ui.Start).Children(func() {
 			ui.Text(c, T("Favorit")).FontSize(13).TextColor(p.text).Width(160)

@@ -9,6 +9,7 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"time"
 )
@@ -146,4 +147,44 @@ func summarize(s string, n int) string {
 		return string(r[:n-1]) + "…"
 	}
 	return s
+}
+
+// ExtendPath adds the usual package-manager and per-user bin folders that
+// exist on this device to the end of PATH. An app started from Finder or a
+// desktop menu gets only /usr/bin:/bin:/usr/sbin:/sbin, and an agent that is
+// a script (`#!/usr/bin/env node`: the Codex adapter, DSH, Gemini CLI,
+// Cline) then cannot find its interpreter and exits at once. The
+// shell's own PATH, when there is one, keeps its order in front.
+func ExtendPath() {
+	home, _ := os.UserHomeDir()
+	os.Setenv("PATH", extendedPath(os.Getenv("PATH"), home, os.Getenv("USER"), func(d string) bool {
+		st, err := os.Stat(d)
+		return err == nil && st.IsDir()
+	}))
+}
+
+func extendedPath(cur, home, user string, exists func(string) bool) string {
+	have := map[string]bool{}
+	parts := filepath.SplitList(cur)
+	for _, p := range parts {
+		have[p] = true
+	}
+	var dirs []string
+	if home != "" {
+		for _, d := range []string{".local/bin", ".bun/bin", "Library/pnpm", ".npm-global/bin", ".cargo/bin", "go/bin", ".nix-profile/bin"} {
+			dirs = append(dirs, filepath.Join(home, d))
+		}
+	}
+	if user != "" {
+		dirs = append(dirs, "/etc/profiles/per-user/"+user+"/bin")
+	}
+	dirs = append(dirs, "/run/current-system/sw/bin", "/nix/var/nix/profiles/default/bin",
+		"/opt/homebrew/bin", "/opt/homebrew/sbin", "/usr/local/bin", "/usr/bin", "/bin", "/usr/sbin", "/sbin")
+	for _, d := range dirs {
+		if !have[d] && exists(d) {
+			parts = append(parts, d)
+			have[d] = true
+		}
+	}
+	return strings.Join(parts, string(os.PathListSeparator))
 }

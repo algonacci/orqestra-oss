@@ -25,6 +25,14 @@ type ModelLister interface {
 	Models(ctx context.Context) ([]Model, error)
 }
 
+// ModelProber is a runner that learns its models only from a session (ACP
+// agents). ProbeModels starts one to read them; it costs a process and an
+// empty session, so the app calls it only when the owner looks at that
+// agent's models, not at every start.
+type ModelProber interface {
+	ProbeModels(ctx context.Context) ([]Model, error)
+}
+
 // Models lists Claude Code's model aliases; each resolves to the latest model
 // of its family (claude --help: "Use an alias for the latest model").
 func (Claude) Models(context.Context) ([]Model, error) {

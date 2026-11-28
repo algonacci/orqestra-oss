@@ -28,6 +28,7 @@ func (d *desktop) Close() {
 }
 
 func main() {
+	agent.ExtendPath() // agents that are node scripts need node on PATH when started from Finder
 	// The archive has one writer across processes as well as goroutines.
 	if !mygo.App.RequestSingleInstanceLock() {
 		return

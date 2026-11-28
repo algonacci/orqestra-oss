@@ -50,6 +50,40 @@ func (a *app) loadModels() {
 	}
 }
 
+// probeModels asks runner i for its models by opening a session, for an
+// agent that knows them only from one (ACP: Codex, agy, DSH, Gemini) and
+// has not shown them yet. Only when the owner looks at that agent: it costs
+// a process and an empty session in the agent's history.
+func (a *app) probeModels(i int) {
+	if i < 0 || i >= len(a.runners) || !a.installed(i) {
+		return
+	}
+	r := a.runners[i]
+	prober, ok := r.(agent.ModelProber)
+	id := r.ID()
+	if a.catalog.models == nil {
+		a.catalog = modelCatalog{models: map[string][]agent.Model{}, errs: map[string]string{}, loading: map[string]bool{}}
+	}
+	if !ok || a.catalog.loading[id] || len(a.catalog.models[id]) > 1 {
+		return
+	}
+	a.catalog.loading[id] = true
+	go func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
+		defer cancel()
+		models, err := prober.ProbeModels(ctx)
+		a.host.Update(func() {
+			a.catalog.loading[id] = false
+			if err != nil {
+				a.catalog.errs[id] = err.Error()
+				return
+			}
+			delete(a.catalog.errs, id)
+			a.catalog.models[id] = models
+		})
+	}()
+}
+
 // modelsOf always starts with the agent's default.
 func (a *app) modelsOf(r agent.Runner) []agent.Model {
 	if m := a.catalog.models[r.ID()]; len(m) > 0 {
@@ -145,7 +179,8 @@ func (a *app) modelPill(c *ui.Context, p *palette, ch *chat) {
 	pill.OnClick(func() {
 		a.modelMenu, a.modelQuery, a.modelAgent = !a.modelMenu, "", ch.agent
 		if a.modelMenu {
-			a.loadModels()         // fills in a list that was empty or failed
+			a.loadModels() // fills in a list that was empty or failed
+			a.probeModels(ch.agent)
 			a.refreshLimits(false) // account usage older than limitsStale
 		}
 	})
@@ -207,7 +242,10 @@ func (a *app) agentRow(c *ui.Context, p *palette, ch *chat, i int) {
 	r := a.runners[i]
 	c.Key("pick-agent/" + r.ID())
 	b := ui.ButtonBase(c).FillWidth().Height(32).Padding(0, 8).Radius(8).Label(Tf("Agent %s", r.Name()))
-	b.OnClick(func() { a.modelAgent, a.modelQuery = i, "" })
+	b.OnClick(func() {
+		a.modelAgent, a.modelQuery = i, ""
+		a.probeModels(i)
+	})
 	switch {
 	case i == a.modelAgent:
 		b.Background(p.soft)

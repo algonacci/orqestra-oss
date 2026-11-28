@@ -16,7 +16,7 @@ because it is the same program.
 | oh-my-pi | `omp -p --mode json …` | ✓ | ✓ | queued | ✗ runs every tool |
 | Gemini CLI | `gemini --acp` | ✓ | ✓ | queued | ✓ (in the app) |
 | Kimi CLI | `kimi acp` | ✓ | ✓ | queued | ✓ (in the app) |
-| Codex | `codex-acp` (Zed's adapter, npm `@zed-industries/codex-acp`) | if the agent supports it | if the agent supports it | queued | ✓ (in the app) |
+| Codex | `codex-acp` (npm `@agentclientprotocol/codex-acp`, which bundles Codex and signs in with ChatGPT) | if the agent supports it | if the agent supports it | queued | ✓ (in the app) |
 | Qwen Code | `qwen --acp` | idem | idem | queued | ✓ |
 | Goose | `goose acp` | idem | idem | queued | ✓ |
 | Antigravity | `agy acp` | idem | idem | queued | ✓ |
@@ -43,6 +43,18 @@ for that plugin in `~/.dsh/profiles/acp/cordis.patch.yml`, for example:
 ```
 
 DSH does not report token usage, so its runs cost $0 in Orqestra.
+
+**Agents started from Finder.** A macOS app opened from Finder or the Dock
+gets a minimal `PATH`. Orqestra adds the usual bin folders (Homebrew,
+`/usr/local/bin`, `~/.local/bin`, bun, pnpm, npm-global, cargo, go, Nix) at
+start, so agents that are Node scripts (`codex-acp`, `dsh`, `gemini`,
+`cline`, `qwen`) find `node`.
+
+**Models.** An ACP agent tells its models only inside a session, so the
+picker asks for them when you choose that agent (Orqestra opens a session in
+a temporary folder and closes it). For Codex signed in with ChatGPT, the
+model in `~/.codex/config.toml` must be one your account offers, or every
+turn says it is not supported.
 
 **Cursor CLI** can stop mid-turn to ask multiple-choice questions or to
 have a plan approved (its ACP extensions `cursor/ask_question` and
