@@ -8,6 +8,13 @@ one window. Written in Go with [MyGo](https://mygo.egoist.dev).
 Fork it, then make it yours: hardcode your entities, your notes folder, your
 boards. It is meant to be opinionated per owner.
 
+## Documentation
+
+Start with [docs/](docs/README.md): getting started, using the app, bringing
+your own agent, projects and boards, the `orq` CLI, making it yours,
+architecture and the roadmap. Coding agents working on this repo: read
+[AGENTS.md](AGENTS.md).
+
 ## Principles
 
 - **Local only.** No backend, no server, no sign-in. Everything lives in one
