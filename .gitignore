@@ -1,0 +1,15 @@
+/build/
+/.mygo/
+*.exe
+*.dll
+*.so
+*.dylib
+*.test
+*.out
+*.coverprofile
+go.work
+go.work.sum
+.env
+mygo_windows_*.syso
+/orqestra-oss
+/orq
