@@ -1,4 +1,22 @@
-# Orqestra OSS
+<p align="center">
+  <img src="resources/icon.png" alt="Orqestra" width="128" height="128">
+</p>
+
+<h1 align="center">Orqestra OSS</h1>
+
+<p align="center">
+  Your coding agents, side by side, in one native desktop app.<br>
+  Claude Code · opencode · pi · Gemini CLI · Kimi · Codex · any ACP agent
+</p>
+
+<p align="center">
+  <a href="docs/getting-started.md">Getting started</a> ·
+  <a href="docs/agents.md">Bring your own agent</a> ·
+  <a href="docs/projects-and-boards.md">Boards &amp; panels</a> ·
+  <a href="docs/roadmap.md">Roadmap</a>
+</p>
+
+![Command Center](docs/images/command-center-dark.png)
 
 A starter for building **your own Orqestra**: a native desktop app that drives
 the coding agents you already use (Claude Code, opencode, pi, Gemini CLI, …)
@@ -7,6 +25,21 @@ one window. Written in Go with [MyGo](https://mygo.egoist.dev).
 
 Fork it, then make it yours: hardcode your entities, your notes folder, your
 boards. It is meant to be opinionated per owner.
+
+## Screenshots
+
+| | |
+|---|---|
+| ![An agent answers with a chart](docs/images/session-panel-dark.png) | ![Approving a command](docs/images/session-approval-catppuccin-latte.png) |
+| **Panels in the chat** — an agent answers with stat tiles, charts and tables (`orq-panel`) | **Approvals in the app** — allow, always or deny, per session |
+| ![A project board](docs/images/board-dark.png) | ![A project](docs/images/project-tokyo-night.png) |
+| **Boards** — a project's dashboard, numbers from a read-only command | **Projects** — `orqestra.json` with checks, links and boards |
+
+Eleven themes, English and Indonesian:
+
+![Settings](docs/images/settings-dark.png)
+
+<sub>Rendered headless from sample data with `RENDER_DIR=/tmp/shots go test -run TestScreens .` — every name and number is made up.</sub>
 
 ## Documentation
 
@@ -79,7 +112,7 @@ architecture and the roadmap. Coding agents working on this repo: read
 - [x] Native smoke test with fake agent CLIs (`scripts/native_smoke.py`)
 - [x] Installer for macOS that tests, smoke-tests and backs up before
       replacing the app (`scripts/install-macos.sh`)
-- [ ] Screenshot harness for design review (to be rewritten with sample data)
+- [x] Screenshot harness with fictional sample data (`TestScreens`)
 
 ## Not included (on purpose)
 

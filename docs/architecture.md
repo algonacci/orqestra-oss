@@ -88,6 +88,8 @@ var label = N("PERLU IZIN")               // marked; translated where shown: T(l
 
 - `go test ./...` — units and UI (`ui.NewTester` renders frames headless and
   can click by label).
+- `TestScreens` — renders the main screens in four themes from fictional
+  sample data (`RENDER_DIR=/tmp/shots go test -run TestScreens .`).
 - `TestLive*` in `agent/` — real CLIs, opt in with `ORQESTRA_LIVE=1`.
 - `scripts/native_smoke.py` — builds with `-tags e2e`, opens real windows
   with an isolated HOME and fake agent CLIs, and drives them through MyGo's

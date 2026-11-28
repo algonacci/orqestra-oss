@@ -38,7 +38,6 @@ Three rules guide it:
   headless or ACP modes settle
 - **A notes folder setting** — opt-in "write what you learned" after a
   session, reviewed as a diff before it is committed
-- **Screenshot harness** with sample data, for design review
 - **Installers for Linux and Windows** like the macOS one
 - **Plural forms** in translations ("1 session" / "2 sessions")
 
