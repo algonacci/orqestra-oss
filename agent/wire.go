@@ -93,7 +93,7 @@ func (e Event) ToWire(agentID string) Wire {
 // New agents go at the end; chats refer to them by ID. Installed tells
 // which of them this device has.
 func Runners() []Runner {
-	return []Runner{Claude{}, Opencode{}, Pi{}, Omp, Gemini, Kimi, Codex, Qwen, Goose}
+	return []Runner{Claude{}, Opencode{}, Pi{}, Omp, Gemini, Antigravity, Kimi, Codex, Qwen, Goose}
 }
 
 // Installed reports whether r's command is on this device (on PATH or in

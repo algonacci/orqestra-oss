@@ -60,6 +60,9 @@ var (
 	Kimi   = ACP{IDv: "kimi", NameV: "Kimi CLI", Bin: "kimi", Args: []string{"acp"}, Login: "run `kimi login` in a terminal"}
 	Qwen   = ACP{IDv: "qwen", NameV: "Qwen Code", Bin: "qwen", Args: []string{"--acp"}, ModelFlag: "-m", Login: "run `qwen` once in a terminal"}
 	Goose  = ACP{IDv: "goose", NameV: "Goose", Bin: "goose", Args: []string{"acp"}, Login: "run `goose configure` in a terminal"}
+	// Antigravity's CLI (agy) is a separate agent from Gemini CLI, with its
+	// own models.
+	Antigravity = ACP{IDv: "agy", NameV: "Antigravity", Bin: "agy", Args: []string{"acp"}, Login: "run `agy` once in a terminal and sign in"}
 	// Codex speaks ACP through Zed's adapter (npm @zed-industries/codex-acp).
 	Codex = ACP{IDv: "codex", NameV: "Codex", Bin: "codex-acp", Login: "run `codex login` in a terminal"}
 )

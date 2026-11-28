@@ -19,6 +19,7 @@ because it is the same program.
 | Codex | `codex-acp` (Zed's adapter, npm `@zed-industries/codex-acp`) | if the agent supports it | if the agent supports it | queued | ✓ (in the app) |
 | Qwen Code | `qwen --acp` | idem | idem | queued | ✓ |
 | Goose | `goose acp` | idem | idem | queued | ✓ |
+| Antigravity | `agy acp` | idem | idem | queued | ✓ |
 
 "Queued" means a message you send while the agent works is sent as the next
 turn when this one ends.

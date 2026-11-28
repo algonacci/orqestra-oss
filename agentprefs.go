@@ -173,6 +173,8 @@ func badgeLetters(p *palette, id string) (letters string, bg, fg ui.Color) {
 		return "Q", p.danger, p.base
 	case "goose":
 		return "G", p.muted, p.base
+	case "agy":
+		return "ag", p.soft, p.text
 	}
 	r := []rune(id)
 	if len(r) == 0 {
