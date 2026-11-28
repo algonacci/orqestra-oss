@@ -43,7 +43,7 @@ func fakeACPAgent(scenario string) {
 		_ = json.Unmarshal(in.Bytes(), &m)
 		return m
 	}
-	model := ""
+	model, authed := "", ""
 	for {
 		m := next()
 		id, method := m["id"], m["method"]
@@ -54,7 +54,14 @@ func fakeACPAgent(scenario string) {
 				"agentCapabilities": map[string]any{"loadSession": scenario != "noload" && scenario != "resume", "promptCapabilities": map[string]any{"image": true},
 					"sessionCapabilities": map[string]any{"resume": resumeCap(scenario)}},
 				"authMethods": []any{map[string]any{"id": "login", "name": "Login"}}}})
+		case "authenticate":
+			authed = params["methodId"].(string)
+			send(map[string]any{"id": id, "result": map[string]any{}})
 		case "session/new":
+			if scenario == "needauth" && authed != "fake_login" {
+				send(map[string]any{"id": id, "error": map[string]any{"code": -32000, "message": "Authentication required"}})
+				continue
+			}
 			if scenario == "noauth" {
 				send(map[string]any{"id": id, "error": map[string]any{"code": -32000, "message": "API key is missing or not configured."}})
 				continue
@@ -80,15 +87,26 @@ func fakeACPAgent(scenario string) {
 			case "empty":
 				send(map[string]any{"id": id, "result": map[string]any{"stopReason": "end_turn"}})
 				continue
-			case "extension": // a blocking request this client does not know (Cursor's cursor/ask_question)
-				send(map[string]any{"id": 901, "method": "cursor/ask_question", "params": map[string]any{"question": "?"}})
+			case "extension", "ask", "plan": // blocking requests: unknown, Cursor's question, Cursor's plan
+				method, params := "vendor/blocking_thing", map[string]any{}
+				switch scenario {
+				case "ask":
+					method, params = "cursor/ask_question", map[string]any{"toolCallId": "c9", "title": "Need input", "questions": []any{
+						map[string]any{"id": "q1", "prompt": "Mode?", "options": []any{map[string]any{"id": "agent", "label": "Agent"}, map[string]any{"id": "plan", "label": "Plan"}}},
+						map[string]any{"id": "q2", "prompt": "Files?", "allowMultiple": true, "options": []any{map[string]any{"id": "a", "label": "A"}, map[string]any{"id": "b", "label": "B"}}}}}
+				case "plan":
+					method, params = "cursor/create_plan", map[string]any{"toolCallId": "c9", "name": "Refactor", "overview": "Short", "plan": "1. Do it",
+						"todos": []any{map[string]any{"id": "t1", "content": "Do it", "status": "pending"}}}
+				}
+				send(map[string]any{"id": 901, "method": method, "params": params})
 				var reply map[string]any
 				for reply == nil {
 					if r := next(); r["method"] == nil && fmt.Sprint(r["id"]) == "901" {
 						reply = r
 					}
 				}
-				chunk(fmt.Sprintf("reply-error=%v", reply["error"] != nil))
+				b, _ := json.Marshal(reply["result"])
+				chunk(fmt.Sprintf("reply-error=%v result=%s", reply["error"] != nil, b))
 				send(map[string]any{"id": id, "result": map[string]any{"stopReason": "end_turn"}})
 				continue
 			case "cancel":
@@ -311,7 +329,68 @@ func TestACPUnknownRequestAnswered(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
 	ev, text := runACP(t, fakeACP(t, "extension"), ctx, Request{Prompt: "x"})
-	if last := ev[len(ev)-1]; last.Kind != Done || text != "reply-error=true" {
+	if last := ev[len(ev)-1]; last.Kind != Done || !strings.HasPrefix(text, "reply-error=true") {
 		t.Fatalf("last %+v text %q", last, text)
+	}
+}
+
+// A model chosen on a resumed session reaches the agent: session/load's
+// answer is read like session/new's (agy failed here on its second turn).
+func TestACPModelOnResumedSession(t *testing.T) {
+	_, text := runACP(t, fakeACP(t, "ok"), context.Background(), Request{Prompt: "lanjut", SessionID: "s1", Model: "fast"})
+	if !strings.Contains(text, "model=fast") {
+		t.Fatalf("text %q", text)
+	}
+}
+
+// Cursor's cursor/ask_question reaches Request.Ask and its answer goes back
+// in the documented shape (cursor.com/docs/cli/acp); headless, it is
+// skipped rather than left unanswered.
+func TestACPCursorQuestion(t *testing.T) {
+	var got Ask
+	req := Request{Prompt: "x", Ask: func(_ context.Context, q Ask) AskAnswer {
+		got = q
+		return AskAnswer{Answered: true, Selected: map[string][]string{"q1": {"plan"}, "q2": {"a", "b"}}}
+	}}
+	_, text := runACP(t, fakeACP(t, "ask"), context.Background(), req)
+	if got.Plan || got.Title != "Need input" || len(got.Questions) != 2 || !got.Questions[1].Multiple || got.Questions[0].Options[1].Label != "Plan" {
+		t.Fatalf("question %+v", got)
+	}
+	want := `{"outcome":{"answers":[{"questionId":"q1","selectedOptionIds":["plan"]},{"questionId":"q2","selectedOptionIds":["a","b"]}],"outcome":"answered"}}`
+	if !strings.Contains(text, "reply-error=false result="+want) {
+		t.Fatalf("reply %q", text)
+	}
+	_, text = runACP(t, fakeACP(t, "ask"), context.Background(), Request{Prompt: "x"})
+	if !strings.Contains(text, `"outcome":"skipped"`) {
+		t.Fatalf("headless %q", text)
+	}
+}
+
+// Cursor's cursor/create_plan: accepted or rejected with a reason.
+func TestACPCursorPlan(t *testing.T) {
+	var got Ask
+	answer := AskAnswer{Answered: true}
+	req := Request{Prompt: "x", Ask: func(_ context.Context, q Ask) AskAnswer { got = q; return answer }}
+	_, text := runACP(t, fakeACP(t, "plan"), context.Background(), req)
+	if !got.Plan || got.Title != "Refactor" || got.Body != "1. Do it" || len(got.Todos) != 1 || !strings.Contains(text, `{"outcome":{"outcome":"accepted"}}`) {
+		t.Fatalf("plan %+v reply %q", got, text)
+	}
+	answer = AskAnswer{Reason: "too big"}
+	_, text = runACP(t, fakeACP(t, "plan"), context.Background(), req)
+	if !strings.Contains(text, `{"outcome":{"outcome":"rejected","reason":"too big"}}`) {
+		t.Fatalf("reject %q", text)
+	}
+}
+
+// An agent that wants authenticate after initialize (Cursor: cursor_login)
+// gets it before session/new.
+func TestACPAuthenticate(t *testing.T) {
+	a := fakeACP(t, "needauth")
+	if ev, _ := runACP(t, a, context.Background(), Request{Prompt: "x"}); ev[len(ev)-1].Kind != Error {
+		t.Fatal("the fake accepted a session without authenticate")
+	}
+	a.AuthMethod = "fake_login"
+	if ev, _ := runACP(t, a, context.Background(), Request{Prompt: "x"}); ev[len(ev)-1].Kind != Done {
+		t.Fatalf("authenticated: %+v", ev[len(ev)-1])
 	}
 }

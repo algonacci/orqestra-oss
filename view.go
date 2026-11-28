@@ -183,6 +183,7 @@ func (a *app) composer(c *ui.Context, p *palette, compact bool) {
 		}
 		frame.Children(func() {
 			a.approvalCard(c, p, ch)
+			a.askCard(c, p, ch)
 			a.attachmentRow(c, p, ch)
 			a.queueBar(c, p, ch)
 			if !compact {

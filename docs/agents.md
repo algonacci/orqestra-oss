@@ -44,9 +44,15 @@ for that plugin in `~/.dsh/profiles/acp/cordis.patch.yml`, for example:
 
 DSH does not report token usage, so its runs cost $0 in Orqestra.
 
-**Cursor CLI** may ask questions or propose plans through its own ACP
-extensions (`cursor/ask_question`, `cursor/create_plan`). Orqestra does not
-show those yet; it answers "not supported" and the agent carries on.
+**Cursor CLI** can stop mid-turn to ask multiple-choice questions or to
+have a plan approved (its ACP extensions `cursor/ask_question` and
+`cursor/create_plan`). Orqestra shows them as a card above the composer:
+pick the options and *Send answer* (or *Skip*), or *Approve*/*Reject* the
+plan. Stop cancels an open one; headless `orq run` skips questions and
+rejects plans. Sign in once with `cursor-agent login` (Orqestra sends
+`authenticate` with `cursor_login`).
+
+![A question from the agent](images/agent-question-dark.png)
 
 "Queued" means a message you send while the agent works is sent as the next
 turn when this one ends.

@@ -2,6 +2,9 @@ package main
 
 import (
 	"log"
+	"os"
+	"os/signal"
+	"syscall"
 
 	"github.com/algonacci/orqestra-oss/agent"
 	"github.com/algonacci/orqestra-oss/store"
@@ -130,6 +133,17 @@ func main() {
 			}
 		})
 		d.win.OnClosed(a.shutdown)
+		// MyGo quits on SIGTERM like Cmd+Q, which asks while an agent works;
+		// the system cannot answer, so the signal also marks the quit as one
+		// that stops the agents without asking.
+		term := make(chan os.Signal, 1)
+		signal.Notify(term, syscall.SIGTERM)
+		go func() {
+			for range term {
+				a.terminating.Store(true)
+				d.Update(a.terminate)
+			}
+		}()
 		mygo.App.SetMenu(a.menu())
 	})
 	if err := mygo.App.Run(); err != nil {

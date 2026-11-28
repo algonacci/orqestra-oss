@@ -431,3 +431,90 @@ func TestRenameSession(t *testing.T) {
 		t.Fatalf("escape: title %q", ch.title)
 	}
 }
+
+// askingRunner stops its turn on one question (or plan) and reports the
+// answer it got, as Cursor does over ACP.
+type askingRunner struct {
+	q   agent.Ask
+	got chan agent.AskAnswer
+}
+
+func (askingRunner) ID() string   { return "cursor" }
+func (askingRunner) Name() string { return "Cursor CLI" }
+func (r askingRunner) Run(ctx context.Context, req agent.Request, emit func(agent.Event)) {
+	ans := req.Ask(ctx, r.q)
+	r.got <- ans
+	emit(agent.Event{Kind: agent.Text, Text: "lanjut"})
+	emit(agent.Event{Kind: agent.Done, SessionID: "c-1"})
+}
+
+// A question from the agent shows above the composer; answering every
+// question sends the picked options back and the turn goes on.
+func TestAgentQuestionCard(t *testing.T) {
+	q := agent.Ask{Title: "Need input", Questions: []agent.AskQuestion{
+		{ID: "q1", Prompt: "Mode?", Options: []agent.AskOption{{ID: "agent", Label: "Agent"}, {ID: "plan", Label: "Plan"}}},
+		{ID: "q2", Prompt: "Files?", Multiple: true, Options: []agent.AskOption{{ID: "a", Label: "A"}, {ID: "b", Label: "B"}}},
+	}}
+	got := make(chan agent.AskAnswer, 1)
+	a, h := newTestApp(askingRunner{q: q, got: got})
+	ch := a.cur()
+	ch.input = "kerjakan"
+	a.send()
+	h.next(t) // the question arrives
+	tt := ui.NewTester(a.view, 1120, 760)
+	if ch.asking == nil || !tt.HasText("Cursor CLI bertanya · Need input") || ch.status != "Menunggu jawaban" {
+		t.Fatalf("card: %v", tt.Texts())
+	}
+	for _, l := range []string{"Mode? · Agent", "Mode? · Plan", "Files? · A", "Files? · B", "Files? · A"} {
+		if err := tt.Click(l); err != nil {
+			t.Fatal(err)
+		}
+		tt.Frame()
+	}
+	if err := tt.Click("Kirim jawaban"); err != nil {
+		t.Fatal(err)
+	}
+	ans := <-got
+	if !ans.Answered || len(ans.Selected["q1"]) != 1 || ans.Selected["q1"][0] != "plan" || len(ans.Selected["q2"]) != 1 || ans.Selected["q2"][0] != "b" {
+		t.Fatalf("answer %+v", ans)
+	}
+	h.drain(t, ch)
+	if ch.asking != nil || ch.busy {
+		t.Fatal("turn did not go on")
+	}
+}
+
+// A plan is accepted or rejected; stopping the turn cancels an open one.
+func TestAgentPlanCard(t *testing.T) {
+	plan := agent.Ask{Plan: true, Title: "Refactor", Overview: "Short", Body: "1. Do it", Todos: []string{"Do it"}}
+	for _, accept := range []bool{true, false} {
+		got := make(chan agent.AskAnswer, 1)
+		a, h := newTestApp(askingRunner{q: plan, got: got})
+		ch := a.cur()
+		ch.input = "kerjakan"
+		a.send()
+		h.next(t)
+		tt := ui.NewTester(a.view, 1120, 760)
+		if !tt.HasText("Cursor CLI mengusulkan rencana · Refactor") || !tt.HasText("Do it") {
+			t.Fatalf("plan card: %v", tt.Texts())
+		}
+		label := map[bool]string{true: "Setujui rencana", false: "Tolak rencana"}[accept]
+		if err := tt.Click(label); err != nil {
+			t.Fatal(err)
+		}
+		if ans := <-got; ans.Answered != accept || ans.Cancelled {
+			t.Fatalf("accept=%v answer %+v", accept, ans)
+		}
+		h.drain(t, ch)
+	}
+	got := make(chan agent.AskAnswer, 1)
+	a, h := newTestApp(askingRunner{q: plan, got: got})
+	a.cur().input = "kerjakan"
+	a.send()
+	h.next(t)
+	a.stop()
+	if ans := <-got; !ans.Cancelled {
+		t.Fatalf("stop: %+v", ans)
+	}
+	_ = h
+}

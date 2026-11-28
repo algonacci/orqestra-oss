@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"os"
+	"sync/atomic"
 	"time"
 
 	"github.com/algonacci/orqestra-oss/agent"
@@ -43,7 +44,11 @@ type app struct {
 	dialogShown bool
 	// confirmQuit shows "Agent masih bekerja"; allowClose lets the window's
 	// OnClose through once nothing needs asking.
-	confirmQuit  bool
+	confirmQuit bool
+	// terminating is set from the SIGTERM watcher (main.go): the system, not
+	// the owner, ends the app, so a running turn is stopped without
+	// asking. Read on the UI thread, written off it.
+	terminating  atomic.Bool
 	allowClose   bool
 	quitting     bool // final snapshot is being saved; freeze edits until ack
 	quitFailed   bool // the final save failed: ask to retry or quit without it
@@ -207,11 +212,21 @@ func (a *app) requestQuit() {
 	if a.closed || a.allowClose || a.quitting {
 		return
 	}
-	if !a.anyBusy() {
+	// SIGTERM (logout scripts, kill, a supervisor) cannot answer a dialog:
+	// before, the app waited until the turn ended.
+	if !a.anyBusy() || a.terminating.Load() {
 		a.quit()
 		return
 	}
 	a.palette, a.help, a.confirmQuit = false, false, true
+}
+
+// terminate is the SIGTERM path: quit without asking, also when the
+// question is already showing (MyGo turns the signal into a quit whose
+// window close may reach requestQuit first).
+func (a *app) terminate() {
+	a.terminating.Store(true)
+	a.requestQuit()
 }
 
 func (a *app) quit() {

@@ -11,6 +11,7 @@ import os
 from pathlib import Path
 import socket
 import sqlite3
+import signal
 import subprocess
 import sys
 import tempfile
@@ -35,10 +36,18 @@ with tempfile.TemporaryDirectory(prefix="orq-native-") as tmp:
     bins.mkdir()
     # Real subprocesses, deterministic wire output. Resumed requests fail unless
     # the matching session flag/ID survived restart and picker selection.
+    # Each fake logs when it starts and exits (a reply that never came
+    # under load; the log says whether the fake ran, hung or was never started).
     fake = '''#!{python}
-import json, pathlib, sys, time
+import atexit, json, os, pathlib, sys, time
 name = pathlib.Path(sys.argv[0]).name
 args = sys.argv[1:]
+_log = pathlib.Path(sys.argv[0]).parent / "fake.log"
+def _note(what):
+    with open(_log, "a") as f:
+        f.write("%.3f %s %d %s %s\\n" % (time.time(), name, os.getpid(), what, " ".join(args)[-80:].replace("\\n", " ")))
+_note("start")
+atexit.register(_note, "exit")
 if name == "claude" and "--input-format" in args:
     # Approvals mode (claude_approve.go): the prompt arrives as stream-json.
     prompt = json.loads(sys.stdin.readline())["message"]["content"]
@@ -166,7 +175,12 @@ else:
             wait_for(lambda: has(call, label))
         except AssertionError:
             seen = [n.get("label") for n in nodes(call) if n.get("label")]
-            raise AssertionError("no %r; visible: %r" % (label, seen[-60:]))
+            log = bins / "fake.log"
+            fakes = subprocess.run(["ps", "-o", "pid,etime,stat,command", "-p",
+                                    ",".join(l.split()[2] for l in log.read_text().splitlines()) if log.exists() else "1"],
+                                   capture_output=True, text=True).stdout
+            raise AssertionError("no %r at %.3f; visible: %r\nfake.log:\n%s\nfakes alive:\n%s" % (
+                label, time.time(), seen[-60:], log.read_text()[-3000:] if log.exists() else "(none)", fakes))
 
     def send(call, text, reply):
         act(call, "Pesan", "setValue", text)
@@ -252,6 +266,22 @@ else:
         assert db("SELECT status FROM agent_runs WHERE prompt = 'interrupt'") == [("stopped",)]
         assert db("SELECT count(*) FROM agent_runs WHERE status = 'running'") == [(0,)]
 
+        # SIGTERM during a running turn quits without the question:
+        # before, the app waited for the turn to end.
+        app = launch()
+        sessions_view(app[3])
+        act(app[3], "remember")  # the Claude session, in acceptEdits
+        act(app[3], "Pesan", "setValue", "interrupt")
+        act(app[3], "Kirim")
+        wait_label(app[3], "CLAUDE interrupt")
+        started = time.time()
+        app[0].send_signal(signal.SIGTERM)
+        app[0].wait(timeout=20)
+        app[2].close()
+        app[1].close()
+        assert time.time() - started < 15, time.time() - started
+        assert db("SELECT status FROM agent_runs WHERE prompt = 'interrupt'") == [("stopped",), ("stopped",)]
+
         # A database from a newer Orqestra is refused, not rewritten.
         db("PRAGMA user_version = 999")
         app = launch()
@@ -259,13 +289,13 @@ else:
         close(app)
         assert db("PRAGMA user_version") == [(999,)]
         print("PASS native: Command Center landing, chats.json import, two agents, restart/resume, "
-              "per-session permissions, draft, runs recorded, interrupted quit, newer schema refused")
+              "per-session permissions, draft, runs recorded, interrupted quit, SIGTERM quit, newer schema refused")
     finally:
         for proc in processes:
             if proc.poll() is None:
-                # SIGTERM during a running turn shows the quit confirmation
-                # instead of exiting; never leave an orphan holding
-                # the single-instance lock for the next run.
+                # Never leave an orphan holding the single-instance lock for
+                # the next run. SIGTERM quits without asking; the kill below
+                # stays for an app that hangs.
                 proc.terminate()
                 try:
                     proc.wait(timeout=10)

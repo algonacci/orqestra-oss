@@ -43,6 +43,9 @@ type ACP struct {
 	Bin     string
 	AltBins []string
 	Args    []string
+	// AuthMethod, when set, is sent as authenticate's methodId after
+	// initialize (Cursor: cursor_login, which uses `cursor-agent login`).
+	AuthMethod string
 	// ModelFlag passes Request.Model on the command line (gemini -m);
 	// empty sets it through the protocol after the session starts.
 	ModelFlag string
@@ -80,10 +83,11 @@ var (
 	// another (docs/agents.md).
 	DSH = ACP{IDv: "dsh", NameV: "DSH", Bin: "dsh", Args: []string{"--profile", "acp"}, Login: "run `dsh tui` once in a terminal and set up a provider"}
 	// Cursor's CLI serves ACP with `cursor-agent acp`; its installer also
-	// names it `agent` (the ACP registry). Its blocking extensions
-	// (cursor/ask_question, cursor/create_plan) get "method not found" like
-	// any request this client does not know.
-	Cursor = ACP{IDv: "cursor", NameV: "Cursor CLI", Bin: "cursor-agent", AltBins: []string{"agent"}, Args: []string{"acp"}, Login: "run `cursor-agent login` in a terminal"}
+	// names it `agent` (ACP registry, cursor.com/docs/cli/acp). It wants
+	// authenticate(cursor_login) after initialize, and asks the owner
+	// through its blocking extensions cursor/ask_question and
+	// cursor/create_plan (askQuestion, createPlan).
+	Cursor = ACP{IDv: "cursor", NameV: "Cursor CLI", Bin: "cursor-agent", AltBins: []string{"agent"}, Args: []string{"acp"}, AuthMethod: "cursor_login", Login: "run `cursor-agent login` in a terminal"}
 	// Cline CLI 3.x: `cline --acp` (docs.cline.bot/usage/acp); credentials
 	// from `cline auth`, or CLINE_API_KEY.
 	Cline = ACP{IDv: "cline", NameV: "Cline", Bin: "cline", Args: []string{"--acp"}, Login: "run `cline auth` in a terminal"}
@@ -105,6 +109,7 @@ func (a ACP) Run(ctx context.Context, req Request, emit func(Event)) {
 	}
 	defer t.close()
 	t.approve = req.Approve
+	t.ask = req.Ask
 	t.emit = emit
 	e := t.turn(ctx, req)
 	if e.Kind == Error && ctx.Err() != nil {
@@ -143,6 +148,7 @@ type acpConn struct {
 	loading bool // session/load is replaying history
 	emit    func(Event)
 	approve func(context.Context, ApprovalRequest) Approval
+	ask     func(context.Context, Ask) AskAnswer
 	ctx     context.Context
 
 	caps struct {
@@ -159,11 +165,16 @@ type acpConn struct {
 	authMethods []struct {
 		Name string `json:"name"`
 	}
-	models []Model // from session/new or config updates, for Models
+	models []Model // from session/new, load or resume, or config updates, for Models
 	cfgOpt string  // id of the model config option, when the agent has one
-	tools  map[string]*acpTool
-	output bool // the turn produced text or a tool call
-	usage  Usage
+	// listed are the model IDs of models.availableModels, which take
+	// session/set_model; cfgValues those of the model config option, which
+	// take set_config_option. agy lists both, with different IDs
+	// (gemini-3.8-flash-high vs gemini-3.8-flash).
+	listed, cfgValues map[string]bool
+	tools             map[string]*acpTool
+	output            bool // the turn produced text or a tool call
+	usage             Usage
 }
 
 type acpMsg struct {
@@ -329,7 +340,15 @@ func (t *acpConn) reply(id *json.RawMessage, result any) {
 // request answers the agent's requests to the client. Orqestra declares no
 // file system or terminal capability, so only permission prompts arrive.
 func (t *acpConn) request(m acpMsg) {
-	if m.Method != "session/request_permission" {
+	switch m.Method {
+	case "session/request_permission":
+	case "cursor/ask_question":
+		t.askQuestion(m)
+		return
+	case "cursor/create_plan":
+		t.createPlan(m)
+		return
+	default:
 		t.write(map[string]any{"jsonrpc": "2.0", "id": m.ID, "error": map[string]any{"code": -32601, "message": "method not found"}})
 		return
 	}
@@ -551,6 +570,10 @@ func (t *acpConn) readConfig(raw json.RawMessage) {
 			continue
 		}
 		t.cfgOpt = o.ID
+		t.cfgValues = map[string]bool{}
+		for _, v := range o.Options {
+			t.cfgValues[v.Value] = true
+		}
 		if len(t.models) == 0 {
 			for _, v := range o.Options {
 				t.models = append(t.models, Model{ID: v.Value, Label: v.Value})
@@ -572,6 +595,11 @@ func (t *acpConn) open(ctx context.Context, dir, resume string) (newSession bool
 	if err != nil {
 		return false, err
 	}
+	if t.a.AuthMethod != "" {
+		if _, err := t.call(ctx, "authenticate", map[string]any{"methodId": t.a.AuthMethod}); err != nil {
+			return false, t.authHint(err)
+		}
+	}
 	var init struct {
 		Caps        json.RawMessage `json:"agentCapabilities"`
 		AuthMethods json.RawMessage `json:"authMethods"`
@@ -581,10 +609,14 @@ func (t *acpConn) open(ctx context.Context, dir, resume string) (newSession bool
 	_ = json.Unmarshal(init.AuthMethods, &t.authMethods)
 
 	if resume != "" && !t.caps.LoadSession && t.caps.Session.Resume != nil {
-		if _, err := t.call(ctx, "session/resume", map[string]any{"sessionId": resume, "cwd": dir, "mcpServers": []any{}}); err != nil {
+		res, err := t.call(ctx, "session/resume", map[string]any{"sessionId": resume, "cwd": dir, "mcpServers": []any{}})
+		if err != nil {
 			return false, t.authHint(fmt.Errorf("resuming session %s: %w", resume, err))
 		}
+		t.readSession(res)
+		t.mu.Lock()
 		t.session = resume
+		t.mu.Unlock()
 		return false, nil
 	}
 	if resume != "" {
@@ -594,14 +626,17 @@ func (t *acpConn) open(ctx context.Context, dir, resume string) (newSession bool
 		t.mu.Lock()
 		t.loading = true
 		t.mu.Unlock()
-		_, err = t.call(ctx, "session/load", map[string]any{"sessionId": resume, "cwd": dir, "mcpServers": []any{}})
+		res, err = t.call(ctx, "session/load", map[string]any{"sessionId": resume, "cwd": dir, "mcpServers": []any{}})
 		t.mu.Lock()
 		t.loading = false
 		t.mu.Unlock()
 		if err != nil {
 			return false, t.authHint(fmt.Errorf("resuming session %s: %w", resume, err))
 		}
+		t.readSession(res)
+		t.mu.Lock()
 		t.session = resume
+		t.mu.Unlock()
 		return false, nil
 	}
 	res, err = t.call(ctx, "session/new", map[string]any{"cwd": dir, "mcpServers": []any{}})
@@ -610,7 +645,24 @@ func (t *acpConn) open(ctx context.Context, dir, resume string) (newSession bool
 	}
 	var s struct {
 		SessionID string `json:"sessionId"`
-		Models    *struct {
+	}
+	if err := json.Unmarshal(res, &s); err != nil || s.SessionID == "" {
+		return false, fmt.Errorf("%s: session/new returned no sessionId", t.a.NameV)
+	}
+	t.readSession(res)
+	t.mu.Lock()
+	t.session = s.SessionID
+	t.mu.Unlock()
+	return true, nil
+}
+
+// readSession takes the models and config options a session/new, load or
+// resume response lists. A loaded session lists them too: before, only
+// session/new was read, so choosing a model on the second turn of an agy
+// session failed with "does not accept a model".
+func (t *acpConn) readSession(res json.RawMessage) {
+	var s struct {
+		Models *struct {
 			Available []struct {
 				ModelID string `json:"modelId"`
 				Name    string `json:"name"`
@@ -618,26 +670,25 @@ func (t *acpConn) open(ctx context.Context, dir, resume string) (newSession bool
 		} `json:"models"`
 		ConfigOptions json.RawMessage `json:"configOptions"`
 	}
-	if err := json.Unmarshal(res, &s); err != nil || s.SessionID == "" {
-		return false, fmt.Errorf("%s: session/new returned no sessionId", t.a.NameV)
+	if json.Unmarshal(res, &s) != nil {
+		return
 	}
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	t.session = s.SessionID
 	if s.Models != nil {
-		t.models = nil
+		t.models, t.listed = nil, map[string]bool{}
 		for _, m := range s.Models.Available {
 			label := m.ModelID
 			if m.Name != "" && m.Name != m.ModelID {
 				label = m.Name + " · " + m.ModelID
 			}
 			t.models = append(t.models, Model{ID: m.ModelID, Label: label})
+			t.listed[m.ModelID] = true
 		}
 	}
 	if len(s.ConfigOptions) > 0 {
 		t.readConfig(s.ConfigOptions)
 	}
-	return true, nil
 }
 
 // authHint turns "not signed in" errors into what to do about it.
@@ -659,17 +710,22 @@ func (t *acpConn) authHint(err error) error {
 
 func (t *acpConn) setModel(ctx context.Context, model string) error {
 	t.mu.Lock()
-	cfg, hasModels := t.cfgOpt, len(t.models) > 0
+	cfg, listed, inCfg := t.cfgOpt, t.listed[model], t.cfgValues[model]
 	t.mu.Unlock()
-	switch {
-	case cfg != "":
+	// An ID goes back the way it was listed; one neither list knows (an
+	// older session, a default set in Orqestra) tries set_model.
+	if cfg != "" && inCfg && !listed {
 		_, err := t.call(ctx, "session/set_config_option", map[string]any{"sessionId": t.session, "configId": cfg, "value": model})
 		return err
-	case hasModels:
-		_, err := t.call(ctx, "session/set_model", map[string]any{"sessionId": t.session, "modelId": model})
-		return err
 	}
-	return fmt.Errorf("%s does not accept a model choice over ACP", t.a.NameV)
+	_, err := t.call(ctx, "session/set_model", map[string]any{"sessionId": t.session, "modelId": model})
+	if err != nil && cfg != "" && !listed {
+		_, err = t.call(ctx, "session/set_config_option", map[string]any{"sessionId": t.session, "configId": cfg, "value": model})
+	}
+	if err != nil {
+		return fmt.Errorf("%s did not accept model %q: %w", t.a.NameV, model, err)
+	}
+	return nil
 }
 
 // turn runs one prompt and returns the terminal event (without session
@@ -766,4 +822,98 @@ func (a ACP) Models(context.Context) ([]Model, error) {
 		out = append(out, m.([]Model)...)
 	}
 	return out, nil
+}
+
+// askQuestion answers Cursor's cursor/ask_question (cursor.com/docs/cli/acp:
+// questions with options; answered with selectedOptionIds per question,
+// skipped or cancelled). Without an owner (headless) the questions are
+// skipped: an empty result is refused by the CLI.
+func (t *acpConn) askQuestion(m acpMsg) {
+	var p struct {
+		Title     string `json:"title"`
+		Questions []struct {
+			ID      string `json:"id"`
+			Prompt  string `json:"prompt"`
+			Options []struct {
+				ID    string `json:"id"`
+				Label string `json:"label"`
+			} `json:"options"`
+			AllowMultiple bool `json:"allowMultiple"`
+		} `json:"questions"`
+	}
+	_ = json.Unmarshal(m.Params, &p)
+	q := Ask{Title: p.Title}
+	for _, x := range p.Questions {
+		aq := AskQuestion{ID: x.ID, Prompt: x.Prompt, Multiple: x.AllowMultiple}
+		for _, o := range x.Options {
+			aq.Options = append(aq.Options, AskOption{ID: o.ID, Label: o.Label})
+		}
+		q.Questions = append(q.Questions, aq)
+	}
+	ans := t.askOwner(q)
+	switch {
+	case ans.Cancelled:
+		t.reply(m.ID, map[string]any{"outcome": map[string]any{"outcome": "cancelled"}})
+	case ans.Answered:
+		answers := []any{}
+		for _, x := range q.Questions {
+			sel := ans.Selected[x.ID]
+			if sel == nil {
+				sel = []string{}
+			}
+			answers = append(answers, map[string]any{"questionId": x.ID, "selectedOptionIds": sel})
+		}
+		t.reply(m.ID, map[string]any{"outcome": map[string]any{"outcome": "answered", "answers": answers}})
+	default:
+		out := map[string]any{"outcome": "skipped"}
+		if ans.Reason != "" {
+			out["reason"] = ans.Reason
+		}
+		t.reply(m.ID, map[string]any{"outcome": out})
+	}
+}
+
+// createPlan answers Cursor's cursor/create_plan: accepted, rejected (with
+// an optional reason) or cancelled. Headless, a plan is rejected.
+func (t *acpConn) createPlan(m acpMsg) {
+	var p struct {
+		Name     string `json:"name"`
+		Overview string `json:"overview"`
+		Plan     string `json:"plan"`
+		Todos    []struct {
+			Content string `json:"content"`
+		} `json:"todos"`
+	}
+	_ = json.Unmarshal(m.Params, &p)
+	q := Ask{Plan: true, Title: p.Name, Overview: p.Overview, Body: p.Plan}
+	for _, td := range p.Todos {
+		q.Todos = append(q.Todos, td.Content)
+	}
+	ans := t.askOwner(q)
+	switch {
+	case ans.Cancelled:
+		t.reply(m.ID, map[string]any{"outcome": map[string]any{"outcome": "cancelled"}})
+	case ans.Answered:
+		t.reply(m.ID, map[string]any{"outcome": map[string]any{"outcome": "accepted"}})
+	default:
+		out := map[string]any{"outcome": "rejected"}
+		if ans.Reason != "" {
+			out["reason"] = ans.Reason
+		}
+		t.reply(m.ID, map[string]any{"outcome": out})
+	}
+}
+
+func (t *acpConn) askOwner(q Ask) AskAnswer {
+	t.mu.Lock()
+	ask := t.ask
+	t.mu.Unlock()
+	if ask == nil {
+		return AskAnswer{Reason: "no one to answer (headless)"}
+	}
+	ans := ask(t.ctx, q)
+	if t.ctx.Err() != nil {
+		ans.Cancelled = true
+	}
+	return ans
 }

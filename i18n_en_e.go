@@ -36,6 +36,20 @@ func init() {
 		"Ganti nama…": "Rename…",
 		"Nama sesi":   "Session name",
 
+		// questions and plans from the agent (asks.go)
+		"%s bertanya":             "%s asks",
+		"%s mengusulkan rencana":  "%s proposes a plan",
+		"%s menunggu %s":          "%s is waiting for your %s",
+		"%s menunggu %s · %s":     "%s is waiting for your %s · %s",
+		"(boleh lebih dari satu)": "(choose any)",
+		"Kirim jawaban":           "Send answer",
+		"Lewati":                  "Skip",
+		"Menunggu jawaban":        "Waiting for your answer",
+		"Setujui rencana":         "Approve plan",
+		"Tolak rencana":           "Reject plan",
+		"pertanyaan":              "answer",
+		"rencana":                 "approval of a plan",
+
 		// new session from a domain page (domain.go)
 		"Sesi baru di domain ini": "New session in this domain",
 		"Mulai dengan \"Sesi baru di domain ini\", atau centang domain ini di Inspector sebuah sesi.": "Start one with \"New session in this domain\", or tick this domain in a session's Inspector.",

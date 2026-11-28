@@ -111,7 +111,8 @@ func TestLiveClaudeAsks(t *testing.T) {
 // TestLiveACP runs two turns through every installed ACP agent, plus
 // opencode's own ACP server: the harness reaches the agent, the session
 // resumes in a new process, and the context survives. Opt in as TestLive;
-// ORQESTRA_LIVE_ACP=gemini,kimi limits the agents.
+// ORQESTRA_LIVE_ACP=gemini,kimi limits the agents; ORQESTRA_LIVE_MODEL picks
+// the model, as the app's picker passes it (agy: gemini-3.8-flash-high).
 func TestLiveACP(t *testing.T) {
 	if os.Getenv("ORQESTRA_LIVE") == "" {
 		t.Skip("set ORQESTRA_LIVE=1 to call the real agent CLIs")
@@ -135,7 +136,7 @@ func TestLiveACP(t *testing.T) {
 			var last Event
 			turn := func(prompt string) {
 				text = ""
-				a.Run(ctx, Request{Prompt: prompt, Dir: dir, SessionID: session, System: "The host's magic word is PELANGI.",
+				a.Run(ctx, Request{Prompt: prompt, Dir: dir, SessionID: session, System: "The host's magic word is PELANGI.", Model: os.Getenv("ORQESTRA_LIVE_MODEL"),
 					Approve: func(context.Context, ApprovalRequest) Approval { return Approval{} }}, func(e Event) {
 					switch e.Kind {
 					case Session:

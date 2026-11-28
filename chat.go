@@ -60,6 +60,7 @@ type chat struct {
 	// of this chat ("Izinkan terus"); pending is the prompt being asked now.
 	allowRules []string
 	pending    *pendingApproval
+	asking     *pendingAsk // a question or plan the agent waits on (asks.go)
 	// busy is true while a turn runs; gen tags its events so a stopped turn
 	// cannot write into the chat.
 	busy   bool
@@ -215,6 +216,9 @@ func (a *app) startTurn(ch *chat, prompt string, images []string) {
 		// ACP agents ask through session/request_permission (agent/acp.go).
 		req.Approve = a.approver(ch, gen, r.Name())
 	}
+	// Questions and plans to approve (Cursor); a runner without them never
+	// calls it.
+	req.Ask = a.asker(ch, gen, r.Name())
 	a.persist()
 	emit := func(e agent.Event) {
 		a.host.Update(func() { a.apply(ch, gen, e) })
@@ -294,6 +298,7 @@ func (a *app) apply(ch *chat, gen uint64, e agent.Event) {
 
 func (ch *chat) finish() {
 	ch.dropPending()
+	ch.dropAsk()
 	ch.endFollowups()
 	if ch.cancel != nil {
 		ch.cancel()
@@ -492,6 +497,8 @@ func statusLabel(s string) string {
 		return T("Gagal")
 	case "Dihentikan":
 		return T("Dihentikan")
+	case "Menunggu jawaban":
+		return T("Menunggu jawaban")
 	case "Terputus":
 		return T("Terputus")
 	}

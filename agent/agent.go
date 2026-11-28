@@ -90,6 +90,39 @@ type Request struct {
 	// (Claude only, see claude_approve.go). It blocks until the owner decides
 	// or ctx ends; nil keeps headless behaviour, where prompts are denied.
 	Approve func(ctx context.Context, r ApprovalRequest) Approval
+	// Ask puts a question or a plan to the owner mid-turn (Cursor's
+	// cursor/ask_question and cursor/create_plan, agent/acp.go) and blocks
+	// until the answer; nil skips questions and rejects plans.
+	Ask func(ctx context.Context, q Ask) AskAnswer
+}
+
+// Ask is a question an agent puts to the owner while it works: one or more
+// multiple-choice questions, or a plan to approve.
+type Ask struct {
+	Plan      bool   // a plan to approve, rather than questions
+	Title     string // a plan's name, or the questions' title
+	Overview  string // a plan's summary
+	Body      string // a plan in markdown
+	Todos     []string
+	Questions []AskQuestion
+}
+
+type AskQuestion struct {
+	ID, Prompt string
+	Options    []AskOption
+	Multiple   bool // more than one option may be chosen
+}
+
+type AskOption struct{ ID, Label string }
+
+// AskAnswer is the owner's answer. Questions: Answered with Selected (by
+// question ID), or skipped (Answered false). Plans: Answered accepts it,
+// false rejects it. Cancelled is the turn stopping before an answer.
+type AskAnswer struct {
+	Answered  bool
+	Cancelled bool
+	Selected  map[string][]string
+	Reason    string
 }
 
 type Permissions struct {

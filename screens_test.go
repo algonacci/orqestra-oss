@@ -65,6 +65,12 @@ func TestScreens(t *testing.T) {
 		a.modelMenu, a.modelAgent = true, 0
 		shot("model-picker", route{view: viewSessions})
 		a.modelMenu = false
+		a.cur().asking = &pendingAsk{q: agent.Ask{Title: "Need input", Questions: []agent.AskQuestion{
+			{ID: "q1", Prompt: "Which mode should I use?", Options: []agent.AskOption{{ID: "agent", Label: "Agent"}, {ID: "plan", Label: "Plan"}}},
+			{ID: "q2", Prompt: "Which files may I change?", Multiple: true, Options: []agent.AskOption{{ID: "a", Label: "api.go"}, {ID: "b", Label: "limits.go"}, {ID: "c", Label: "README.md"}}},
+		}}, reply: make(chan agent.AskAnswer, 1), chosen: map[string][]string{"q1": {"plan"}, "q2": {"a", "b"}}}
+		shot("agent-question", route{view: viewSessions})
+		a.cur().asking = nil
 	}
 }
 

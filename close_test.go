@@ -93,3 +93,31 @@ func TestCloseIgnoredBehindDialog(t *testing.T) {
 		t.Fatal("closed behind the shortcuts dialog")
 	}
 }
+
+// SIGTERM while an agent works quits without asking, stopping the
+// turn, also when the question already shows.
+func TestTerminateWhileRunningDoesNotAsk(t *testing.T) {
+	for _, asked := range []bool{false, true} {
+		a, h := blockingApp()
+		a.cur().input = "kerjakan"
+		a.send()
+		if !a.anyBusy() {
+			t.Fatal("not running")
+		}
+		if asked {
+			a.requestQuit()
+			if !a.confirmQuit {
+				t.Fatal("Cmd+Q did not ask")
+			}
+		}
+		a.terminate()
+		if !h.closed || !a.allowClose || a.confirmQuit {
+			t.Fatalf("asked=%v: closed %v allow %v dialog %v", asked, h.closed, a.allowClose, a.confirmQuit)
+		}
+		a.shutdown()
+		h.next(t)
+		if a.anyBusy() {
+			t.Fatal("turn not stopped")
+		}
+	}
+}
