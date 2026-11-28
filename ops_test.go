@@ -1,0 +1,105 @@
+package main
+
+import (
+	"path/filepath"
+	"testing"
+	"time"
+
+	"github.com/algonacci/orqestra-oss/agent"
+	"github.com/algonacci/orqestra-oss/store"
+)
+
+// storeApp is a test app whose database writes run at once on a real store.
+func storeApp(t *testing.T, runners ...agent.Runner) (*app, *fakeHost, *store.Store) {
+	t.Helper()
+	st, err := store.Open(filepath.Join(t.TempDir(), "orqestra.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { st.Close() })
+	a, h := newTestApp(runners...)
+	if err := a.loadOps(st); err != nil {
+		t.Fatal(err)
+	}
+	a.record = func(fn func(*store.Store) error) {
+		if err := fn(st); err != nil {
+			t.Errorf("write: %v", err)
+		}
+	}
+	return a, h, st
+}
+
+func TestRunsRecordTheirOwnShare(t *testing.T) {
+	// opencode-style session totals: the second run costs the difference.
+	cumulative := func(in int, cost float64) []agent.Event {
+		return []agent.Event{{Kind: agent.Session, SessionID: "s"}, {Kind: agent.Done, SessionID: "s", Usage: agent.Usage{Input: in}, CostUSD: cost, Cumulative: true}}
+	}
+	a, h, st := storeApp(t, fakeRunner{name: "opencode", events: cumulative(100, 0.10)})
+	a.cur().input = "satu"
+	a.send()
+	h.drain(t, a.cur())
+	a.runners[0] = fakeRunner{name: "opencode", events: cumulative(250, 0.25)}
+	a.cur().input = "dua"
+	a.send()
+	h.drain(t, a.cur())
+	runs, err := st.RunsSince(time.Now().Add(-time.Hour))
+	if err != nil || len(runs) != 2 {
+		t.Fatalf("%+v %v", runs, err)
+	}
+	last := runs[0]
+	if runs[0].Started.Equal(runs[1].Started) && runs[0].Prompt == "satu" {
+		last = runs[1]
+	}
+	if last.Status != "done" || last.Input != 150 || last.CostUSD < 0.149 || last.CostUSD > 0.151 {
+		t.Fatalf("second run share wrong: %+v", last)
+	}
+	if len(a.ops.runs) != 2 || a.ops.runs[0].Status != "done" {
+		t.Fatalf("read model: %+v", a.ops.runs)
+	}
+}
+
+func TestApprovalGoesThroughInbox(t *testing.T) {
+	a, h, st := storeApp(t, askRunner{reqs: make(chan agent.Request, 4), answers: make(chan agent.Approval, 4)})
+	a.cur().input = "jalankan"
+	a.send()
+	h.next(t) // the approval request reaches the UI thread
+	if len(a.ops.inbox) != 1 || a.ops.inbox[0].Kind != "approval" {
+		t.Fatalf("inbox %+v", a.ops.inbox)
+	}
+	a.answer(a.cur(), true, false)
+	h.drain(t, a.cur())
+	open, _ := st.OpenInbox()
+	approvals := func(items []store.InboxItem) (n int) {
+		for _, i := range items {
+			if i.Kind == "approval" {
+				n++
+			}
+		}
+		return n
+	}
+	if approvals(a.ops.inbox) != 0 || approvals(open) != 0 {
+		t.Fatalf("answered approval still open: %+v %+v", a.ops.inbox, open)
+	}
+	ev, _ := st.RecentEvents(10)
+	kinds := map[string]bool{}
+	for _, e := range ev {
+		kinds[e.Kind] = true
+	}
+	if !kinds["approval.requested"] || !kinds["approval.approved"] || !kinds["run.done"] {
+		t.Fatalf("journal %+v", kinds)
+	}
+}
+
+func TestFailedRunWaitsInInboxUntilOpened(t *testing.T) {
+	a, h, _ := storeApp(t, fakeRunner{name: "claude", events: []agent.Event{{Kind: agent.Error, Text: "provider down"}}})
+	a.cur().input = "x"
+	a.send()
+	h.drain(t, a.cur())
+	if len(a.ops.inbox) != 1 || a.ops.inbox[0].Kind != "run_failed" || a.ops.runs[0].Status != "error" {
+		t.Fatalf("%+v %+v", a.ops.inbox, a.ops.runs)
+	}
+	a.selectChat(0)
+	if len(a.ops.inbox) != 0 {
+		t.Fatal("opening the session did not acknowledge the failure")
+	}
+}
