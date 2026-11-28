@@ -69,15 +69,12 @@ func init() {
 		"Izinkan":                        "Allow",
 
 		// model picker
-		"Bawaan":                           "Default",
-		"bawaan":                           "default",
-		"Model: ":                          "Model: ",
-		"Cari model":                       "Search models",
-		"Cari model…":                      "Search models…",
-		"daftar model gagal":               "model list failed",
-		"Tidak ada model yang cocok":       "No matching models",
-		"Ketik untuk mencari semua model.": "Type to search all models.",
-		"terakhir":                         "recent",
+		"Bawaan":                     "Default",
+		"bawaan":                     "default",
+		"Model: ":                    "Model: ",
+		"Cari model":                 "Search models",
+		"daftar model gagal":         "model list failed",
+		"Tidak ada model yang cocok": "No matching models",
 
 		// knowledge capture
 		"Buang": "Discard",

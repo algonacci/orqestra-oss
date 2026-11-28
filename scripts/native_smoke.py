@@ -150,6 +150,9 @@ else:
         # Agent and model are chosen from the composer's model popover.
         node = next(n for n in nodes(call) if n.get("label", "").startswith("Model: ") and "press" in n.get("actions", []))
         call("act", id=node["id"], action="press")
+        # Agents on the left (D39): choose the agent, then a model on the right.
+        wait_for(lambda: has(call, "Agent " + name))
+        act(call, "Agent " + name)
         wait_for(lambda: any(n.get("label", "").startswith(name + " · ") for n in nodes(call)))
         node = next(n for n in nodes(call) if n.get("label", "").startswith(name + " · ") and "press" in n.get("actions", []))
         call("act", id=node["id"], action="press")

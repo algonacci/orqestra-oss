@@ -77,6 +77,7 @@ type app struct {
 	spaceRoute map[string]route
 	// installedRunners caches agent.Installed per runner (installed).
 	installedRunners []bool
+	runnerPaths      []string // agent.BinaryPath per runner, with installedRunners
 	// Streaming text and typing save at most once per persistDelay instead of
 	// rewriting the whole archive per token or keystroke. after schedules on a
 	// timer goroutine; tests replace it to fire by hand.
@@ -95,11 +96,12 @@ type app struct {
 	limitsLoading map[string]bool
 	home          string
 
-	deleted   map[string]tombstone // uid -> when this device or another deleted it
-	deleting  bool                 // the delete confirmation is open
-	deleteID  int
-	modelMenu bool // the composer's agent/model popover is open
-	folders   folderState
+	deleted    map[string]tombstone // uid -> when this device or another deleted it
+	deleting   bool                 // the delete confirmation is open
+	deleteID   int
+	modelMenu  bool // the composer's agent/model popover is open
+	modelAgent int  // the agent the popover's right column shows
+	folders    folderState
 	// browseFolder shows the native folder dialog from a goroutine; nil in
 	// tests and before the window exists.
 	browseFolder func(start string) (string, bool)

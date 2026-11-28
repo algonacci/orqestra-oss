@@ -57,6 +57,14 @@ func TestScreens(t *testing.T) {
 		shot("board", boardRoute(a.ops.projects[0].ID, "growth"))
 		shot("runs", route{view: viewRuns})
 		shot("settings", route{view: viewSettings})
+		a.prefs.DefaultAgent = "claude"
+		a.prefs.DefaultModels = map[string]string{"opencode": "acme/gpt-large"}
+		a.prefs.PinnedModels = map[string][]string{"claude": {"opus"}, "opencode": {"acme/gpt-large"}}
+		shot("agents-models", route{view: viewAgentModels})
+		a.active = 1
+		a.modelMenu, a.modelAgent = true, 0
+		shot("model-picker", route{view: viewSessions})
+		a.modelMenu = false
 	}
 }
 
@@ -80,6 +88,10 @@ func sampleApp(t *testing.T, dark bool) (*app, *ui.Tester) {
 	a.limits = map[string]agent.ClaudeLimits{"default": {Session: 24, Week: 41}, "work": {Session: 6, Week: 12}}
 	a.limitsAt = map[string]time.Time{"default": now, "work": now}
 	a.limitsLoading = map[string]bool{}
+	a.installed(0) // fills runnerPaths; the screens show neutral paths, not this machine's
+	for i, r := range a.runners {
+		a.runnerPaths[i] = "/usr/local/bin/" + r.ID()
+	}
 	a.catalog = modelCatalog{models: map[string][]agent.Model{
 		"claude": {{ID: "", Label: "Default"}, {ID: "opus", Label: "Opus"}, {ID: "sonnet", Label: "Sonnet"}},
 	}, errs: map[string]string{}, loading: map[string]bool{}}

@@ -100,6 +100,8 @@ func (a *app) mainView(c *ui.Context, p *palette) {
 		a.domainsView(c, p)
 	case viewSettings:
 		a.settingsView(c, p)
+	case viewAgentModels:
+		a.agentModelsView(c, p)
 	default:
 		a.plannedView(c, p)
 	}

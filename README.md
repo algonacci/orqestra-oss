@@ -69,7 +69,10 @@ architecture and the roadmap. Coding agents working on this repo: read
 - [x] Any **ACP** agent (Agent Client Protocol over stdio): Gemini CLI, Kimi
       CLI, Codex (`codex-acp`), Qwen Code, Goose — one adapter, permission
       prompts in the app, session resume
-- [x] The model picker lists only agents installed on this machine
+- [x] The model picker lists only agents installed on this machine, agents
+      left and models right, with logos and favorite models
+- [x] **Agents & models** page: default agent and model for new sessions,
+      hide agents from the picker, favorites
 - [x] **Harness** (`harness.go`): text Orqestra appends to every agent's
       instructions, teaching it to answer with visual panels
 

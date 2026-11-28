@@ -100,16 +100,29 @@ func Runners() []Runner {
 // the per-user install folders lookPath checks). Runners that do not name
 // a command count as installed.
 func Installed(r Runner) bool {
-	b, ok := r.(interface{ Binary() string })
-	if !ok {
+	if _, ok := r.(interface{ Binary() string }); !ok {
 		return true
 	}
-	p := lookPath(b.Binary())
-	if !strings.Contains(p, "/") {
-		return false
+	return BinaryPath(r) != ""
+}
+
+// BinaryPath is the file runner r starts on this device, found as
+// Installed finds it; "" when it is missing. A runner that names no binary
+// (Claude, opencode) is looked up by its ID, for display only: Installed
+// still counts it as present.
+func BinaryPath(r Runner) string {
+	bin := r.ID()
+	if b, ok := r.(interface{ Binary() string }); ok {
+		bin = b.Binary()
 	}
-	st, err := os.Stat(p)
-	return err == nil && !st.IsDir()
+	p := lookPath(bin)
+	if !strings.Contains(p, "/") {
+		return ""
+	}
+	if st, err := os.Stat(p); err != nil || st.IsDir() {
+		return ""
+	}
+	return p
 }
 
 // ByID finds a runner by its ID.

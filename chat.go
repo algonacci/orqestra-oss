@@ -330,12 +330,12 @@ func (a *app) newChat() {
 		ch.focus = true
 		return
 	}
-	a.openChat(ch.agent, ch.dir)
+	a.openChat(a.newSessionAgent(), ch.dir)
 }
 
 func (a *app) openChat(agentIdx int, dir string) {
 	a.nextChat++
-	ch := &chat{id: a.nextChat, uid: newUID(), agent: agentIdx, dir: dir, status: N("Siap"), focus: true, updated: a.now()}
+	ch := &chat{id: a.nextChat, uid: newUID(), agent: agentIdx, dir: dir, status: N("Siap"), focus: true, updated: a.now(), model: a.defaultModel(agentIdx)}
 	// A new chat keeps the account it came from: switching accounts is a
 	// deliberate choice in the model picker, not a side effect.
 	if len(a.chats) > 0 && a.cur().agent == agentIdx {
@@ -356,7 +356,7 @@ func (a *app) setAgent(idx int) {
 	if ch.empty() && !ch.busy {
 		ch.agent = idx
 		ch.permissions = agent.Permissions{}
-		ch.model = ""
+		ch.model = a.defaultModel(idx)
 		ch.focus = true
 		a.persist()
 		return

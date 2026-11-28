@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -187,17 +188,10 @@ func TestBoardRefreshCacheAndFailure(t *testing.T) {
 func TestModelPickerHidesMissingAgents(t *testing.T) {
 	missing := agent.ACP{IDv: "ghost", NameV: "Ghost", Bin: "orq-no-such-agent"}
 	a, _ := newTestApp(fakeRunner{name: "claude"}, missing)
-	for _, mc := range a.modelChoices("") {
-		if mc.agent == 1 {
-			t.Fatal("missing agent listed")
-		}
+	if slices.Contains(a.pickerAgents(0), 1) {
+		t.Fatal("missing agent listed")
 	}
-	a.cur().agent = 1
-	found := false
-	for _, mc := range a.modelChoices("") {
-		found = found || mc.agent == 1
-	}
-	if !found {
+	if !slices.Contains(a.pickerAgents(1), 1) {
 		t.Fatal("current chat's agent hidden")
 	}
 }

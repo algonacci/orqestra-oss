@@ -26,9 +26,10 @@ const (
 	viewEntities
 	viewDomains
 	viewSettings
-	viewQuick   // Quick Launch: cards to every place, above the Command Center
-	viewProject // id = project ID: the project's workspace
-	viewBoard   // id = project ID + "/" + board ID (board.go)
+	viewQuick       // Quick Launch: cards to every place, above the Command Center
+	viewProject     // id = project ID: the project's workspace
+	viewBoard       // id = project ID + "/" + board ID (board.go)
+	viewAgentModels // Sistem → Agent & model (agentprefs.go)
 )
 
 type route struct {
@@ -244,6 +245,7 @@ func (a *app) navSections() []navSection {
 		}},
 		{"system", "", []navItem{
 			{route{viewSettings, ""}, T("Pengaturan"), icSettings, ""},
+			{route{viewAgentModels, ""}, T("Agent & model"), icBot, ""},
 			{route{viewEntities, ""}, T("Entitas"), icBuilding, ""},
 			{route{viewDomains, ""}, T("Domain operasional"), icGrid, ""},
 		}},
@@ -316,6 +318,8 @@ func (a *app) title(r route) (section, page string) {
 		return T("Sistem"), T("Domain operasional")
 	case viewSettings:
 		return T("Sistem"), T("Pengaturan")
+	case viewAgentModels:
+		return T("Sistem"), T("Agent & model")
 	}
 	return "", ""
 }

@@ -25,6 +25,15 @@ type settings struct {
 	PanelOpen bool `json:"panel_open,omitempty"`
 	// Scope is the entity ID every view is filtered to; "" = all entities.
 	Scope string `json:"scope,omitempty"`
+	// Agents & models (Sistem → Agent & model, agentprefs.go), by runner ID.
+	// AgentsHidden are left out of the model picker; DefaultAgent and
+	// DefaultModels are what a new session starts with ("" = as before: the
+	// current session's agent, the agent's own default model); PinnedModels
+	// are the favorites listed first in the picker.
+	AgentsHidden  []string            `json:"agents_hidden,omitempty"`
+	DefaultAgent  string              `json:"default_agent,omitempty"`
+	DefaultModels map[string]string   `json:"default_models,omitempty"`
+	PinnedModels  map[string][]string `json:"pinned_models,omitempty"`
 }
 
 func (s settings) notifications() bool { return !s.NotificationsOff }

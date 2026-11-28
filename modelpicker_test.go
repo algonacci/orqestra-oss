@@ -39,10 +39,23 @@ func TestModelPopoverChoosesModelAndAgent(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	// Without a query, the long opencode catalog shows only default + recent.
-	if !tt.HasText("Opus") || !tt.HasText("acme/gpt-large") || tt.HasText("deepseek/deepseek-flash") {
+	// The right column shows the chat's agent; another agent's models
+	// wait until it is chosen on the left.
+	if !tt.HasText("Opus") || tt.HasText("acme/gpt-large") || !tt.HasText("Agent opencode") {
 		t.Fatalf("unexpected list: %v", tt.Texts())
 	}
+	if err := tt.Click("Agent opencode"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	// The long opencode catalog shows only recent + default until searched.
+	if tt.HasText("Opus") || !tt.HasText("acme/gpt-large") || tt.HasText("deepseek/deepseek-flash") {
+		t.Fatalf("unexpected opencode list: %v", tt.Texts())
+	}
+	if err := tt.Click("Agent Claude Code"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
 	if err := tt.Click("Claude Code · Opus"); err != nil {
 		t.Fatal(err)
 	}
@@ -61,6 +74,10 @@ func TestModelPopoverChoosesModelAndAgent(t *testing.T) {
 	}
 	// Searching reaches the whole catalog; another agent opens a new chat.
 	if err := tt.Click("Model: Claude Code · Opus"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if err := tt.Click("Agent opencode"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()

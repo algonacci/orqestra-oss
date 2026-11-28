@@ -230,18 +230,23 @@ func TestSwitchingAgentKeepsHistoryInItsOwnChat(t *testing.T) {
 	h.drain(t, old)
 	tt := ui.NewTester(a.view, 1120, 760)
 	// The agent is chosen in the composer's model popover, not the title bar.
-	pick := func(label string) {
+	// Agents are on the left, the chosen agent's models on the right.
+	pick := func(name string) {
 		t.Helper()
 		if err := tt.Click("Model: " + a.runnerOf(a.cur()).Name() + " · bawaan"); err != nil {
 			t.Fatal(err)
 		}
 		tt.Frame()
-		if err := tt.Click(label); err != nil {
+		if err := tt.Click("Agent " + name); err != nil {
+			t.Fatal(err)
+		}
+		tt.Frame()
+		if err := tt.Click(name + " · Bawaan agent"); err != nil {
 			t.Fatal(err)
 		}
 		tt.Frame()
 	}
-	pick("Dua · Bawaan")
+	pick("Dua")
 	ch := a.cur()
 	if ch == old || ch.agent != 1 || ch.sessionID != "" || !ch.empty() || ch.dir != "/" {
 		t.Fatalf("switch did not open a fresh chat: agent %d session %q", ch.agent, ch.sessionID)
@@ -250,7 +255,7 @@ func TestSwitchingAgentKeepsHistoryInItsOwnChat(t *testing.T) {
 		t.Fatal("the old chat lost its history")
 	}
 	// An empty chat just changes agent, no extra chat.
-	pick("Satu · Bawaan")
+	pick("Satu")
 	if len(a.chats) != 2 || a.cur().agent != 0 {
 		t.Fatalf("empty chat should switch in place: %d chats", len(a.chats))
 	}

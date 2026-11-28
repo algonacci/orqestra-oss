@@ -28,6 +28,20 @@ looks on `PATH` and in the usual per-user folders (`~/.local/bin`,
 `~/.<agent>/bin`, `~/.bun/bin`, `~/go/bin`, Homebrew), because an app started
 from Finder or a desktop menu does not get your shell's `PATH`.
 
+The model picker lists agents on the left and the chosen agent's models on
+the right: favorites (★) first, then recent ones, the agent's default, and a
+search box. **System → Agents & models** shows every agent with its logo
+(Claude, Codex and Gemini from [Simple Icons](https://simpleicons.org), CC0;
+the others get a lettered badge), whether it is installed and where, and
+lets you hide it from the picker, set its default model, remove favorites,
+and choose the agent a new session starts with. These are saved in
+`settings.json` as `agents_hidden`, `default_agent`, `default_models` and
+`pinned_models`.
+
+![The model picker: agents left, models right](images/model-picker-dark.png)
+
+![System → Agents & models](images/agents-models-dark.png)
+
 ## Before you start
 
 Run the agent once in a terminal and sign in. Orqestra cannot sign in for

@@ -73,54 +73,68 @@ func (a *app) modelLabel(ch *chat) string {
 	return ch.model
 }
 
-type modelChoice struct {
-	agent int
-	model agent.Model
+// modelSection is one group of the picker's right column.
+type modelSection struct {
+	title  string
+	models []agent.Model
 }
 
-// modelChoices is what the picker lists. Without a query each agent shows
-// its default, its recent models, and (Claude) its short alias list; a query
-// searches every model of every agent.
-func (a *app) modelChoices(query string) []modelChoice {
+// modelSections are runner i's models in the picker: favorites, recent,
+// the agent's default, then (after the search box) the rest: a short
+// catalog whole, a long one (opencode, pi) only what the query matches.
+// The second result is how many of a long catalog wait for a query.
+func (a *app) modelSections(i int, query string) (top []modelSection, rest []agent.Model, hidden int) {
+	r := a.runners[i]
+	all := a.modelsOf(r)
+	shown := map[string]bool{}
+	var pins, recent, def []agent.Model
+	for _, id := range a.prefs.PinnedModels[r.ID()] {
+		pins = append(pins, a.modelByID(i, id))
+		shown[id] = true
+	}
+	for _, m := range all {
+		if m.Recent && !shown[m.ID] {
+			recent = append(recent, m)
+			shown[m.ID] = true
+		}
+	}
+	if !shown[""] {
+		def = append(def, a.modelByID(i, ""))
+		shown[""] = true
+	}
+	for _, sec := range []modelSection{{N("FAVORIT"), pins}, {N("TERAKHIR"), recent}, {N("BAWAAN"), def}} {
+		if len(sec.models) > 0 {
+			top = append(top, sec)
+		}
+	}
 	q := strings.ToLower(strings.TrimSpace(query))
-	var out []modelChoice
-	for i, r := range a.runners {
-		if !a.installed(i) && i != a.cur().agent {
-			continue // an agent this device does not have
+	long := len(all) > 8
+	for _, m := range all {
+		if shown[m.ID] {
+			continue
 		}
-		shown := 0
-		for _, m := range a.modelsOf(r) {
-			name := strings.ToLower(r.Name() + " " + m.Label + " " + m.ID)
-			switch {
-			case q != "":
-				if !strings.Contains(name, q) || shown >= 12 {
-					continue
-				}
-			case m.ID != "" && !m.Recent && len(a.modelsOf(r)) > 8:
-				continue // a long catalog (opencode): only default + recent until searched
+		switch {
+		case q != "":
+			if !strings.Contains(strings.ToLower(m.Label+" "+m.ID), q) {
+				continue
 			}
-			out = append(out, modelChoice{i, m})
-			shown++
+		case long:
+			hidden++
+			continue
+		}
+		if len(rest) < 40 {
+			rest = append(rest, m)
 		}
 	}
-	return out
-}
-
-// catalogTruncated reports a long catalog (opencode, pi) that modelChoices
-// shortens until searched.
-func (a *app) catalogTruncated() bool {
-	for _, r := range a.runners {
-		if len(a.modelsOf(r)) > 8 {
-			return true
-		}
-	}
-	return false
+	return top, rest, hidden
 }
 
 // modelPill is the composer's agent and model button; its popover opens
-// upward over the timeline.
+// upward over the timeline: agents on the left, the chosen agent's models
+// (and Claude's accounts) on the right.
 func (a *app) modelPill(c *ui.Context, p *palette, ch *chat) {
-	label := a.runnerOf(ch).Name() + " · " + a.modelLabel(ch)
+	r := a.runnerOf(ch)
+	label := r.Name() + " · " + a.modelLabel(ch)
 	account := a.accountLabel(ch)
 	if account != "" {
 		label += " · " + account
@@ -129,7 +143,7 @@ func (a *app) modelPill(c *ui.Context, p *palette, ch *chat) {
 	// before the send button is pushed out of view.
 	pill := ui.ButtonBase(c).Height(28).Padding(0, 10).Radius(8).MinWidth(0).Label(T("Model: ") + label).Disabled(ch.busy || a.quitting)
 	pill.OnClick(func() {
-		a.modelMenu, a.modelQuery = !a.modelMenu, ""
+		a.modelMenu, a.modelQuery, a.modelAgent = !a.modelMenu, "", ch.agent
 		if a.modelMenu {
 			a.loadModels()         // fills in a list that was empty or failed
 			a.refreshLimits(false) // account usage older than limitsStale
@@ -143,7 +157,8 @@ func (a *app) modelPill(c *ui.Context, p *palette, ch *chat) {
 	}
 	pill.Children(func() {
 		ui.Row(c).Gap(6).AlignItems(ui.Center).MinWidth(0).Children(func() {
-			ui.Text(c, a.runnerOf(ch).Name()).FontSize(12.5).FontWeight(600).TextColor(p.text).SingleLine()
+			agentBadge(c, p, r.ID(), 15)
+			ui.Text(c, r.Name()).FontSize(12.5).FontWeight(600).TextColor(p.text).SingleLine()
 			ui.Text(c, a.modelLabel(ch)).Font(monoFont).FontSize(11.5).TextColor(p.muted).SingleLine().MaxWidth(220).MinWidth(0)
 			if account != "" {
 				ui.Text(c, "@"+account).Font(monoFont).FontSize(11.5).TextColor(p.accent)
@@ -153,65 +168,165 @@ func (a *app) modelPill(c *ui.Context, p *palette, ch *chat) {
 	})
 	ui.PopoverBase(c, pill, &a.modelMenu, func(panel ui.Element) {
 		panel.AttachTo(pill, ui.AnchorTopLeft, ui.AnchorBottomLeft).MarginY(8).
-			Width(360).Padding(6).Gap(2).Radius(12).Background(p.raised).Border(1, p.line).
+			Width(580).Padding(6).Gap(4).Radius(12).Background(p.raised).Border(1, p.line).
 			Shadow(0, 12, 32, 0, ui.RGBA(0, 0, 0, 0.28))
-		ui.TextInputBase(c, &a.modelQuery).Label(T("Cari model")).Placeholder(T("Cari model…")).FontSize(13).
-			Height(32).Padding(0, 10).Radius(8).Background(p.base).Border(1, p.line).FillWidth().AutoFocus()
-		choices := a.modelChoices(a.modelQuery)
-		ui.Scroll(c).MaxHeight(380).FillWidth().Children(func() {
-			ui.Column(c).FillWidth().Gap(1).Padding(4, 0).Children(func() {
-				a.accountRows(c, p, ch)
-				last := -1
-				for _, mc := range choices {
-					r := a.runners[mc.agent]
-					if mc.agent != last {
-						last = mc.agent
-						ui.Row(c).FillWidth().Padding(8, 8, 4, 8).Children(func() {
-							ui.Text(c, strings.ToUpper(r.Name())).Font(monoFont).FontSize(10.5).TextColor(p.faint)
-							ui.Spacer(c)
-							if e := a.catalog.errs[r.ID()]; e != "" {
-								ui.Text(c, T("daftar model gagal")).FontSize(10.5).TextColor(p.warn).Tooltip(e)
-							}
-						})
-					}
-					a.modelRow(c, p, ch, mc)
-				}
-				if len(choices) == 0 {
-					ui.Text(c, T("Tidak ada model yang cocok")).FontSize(12.5).TextColor(p.muted).Padding(8)
+		if a.modelAgent < 0 || a.modelAgent >= len(a.runners) {
+			a.modelAgent = ch.agent
+		}
+		ui.Row(c).FillWidth().Gap(6).AlignItems(ui.Stretch).Children(func() {
+			ui.Column(c).Width(170).Gap(1).Padding(4, 0).BorderWidth(0, 1, 0, 0).BorderColor(p.line).Children(func() {
+				ui.Text(c, T("AGENT")).Font(monoFont).FontSize(10.5).TextColor(p.faint).Padding(4, 8)
+				for _, i := range a.pickerAgents(ch.agent) {
+					a.agentRow(c, p, ch, i)
 				}
 			})
+			ui.Column(c).Grow(1).MinWidth(0).Gap(4).Children(func() { a.modelColumn(c, p, ch) })
 		})
-		if a.modelQuery == "" && a.catalogTruncated() {
-			ui.Text(c, T("Ketik untuk mencari semua model.")).FontSize(11).TextColor(p.faint).Padding(4, 8)
-		}
+		ui.Row(c).FillWidth().BorderWidth(1, 0, 0, 0).BorderColor(p.line).Padding(4, 2, 0, 2).Children(func() {
+			b := ui.ButtonBase(c).Height(28).Padding(0, 8).Radius(6).Label(T("Atur agent & model…"))
+			b.OnClick(func() {
+				a.modelMenu = false
+				a.navigate(route{view: viewAgentModels})
+			})
+			if b.Hovered() {
+				b.Background(p.hover)
+			}
+			b.Children(func() {
+				ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
+					ui.Icon(c, icSettings).FontSize(13).TextColor(p.muted)
+					ui.Text(c, T("Atur agent & model…")).FontSize(12).TextColor(p.muted)
+				})
+			})
+		})
 	})
 }
 
-func (a *app) modelRow(c *ui.Context, p *palette, ch *chat, mc modelChoice) {
-	r := a.runners[mc.agent]
-	selected := mc.agent == ch.agent && mc.model.ID == ch.model
-	c.Key(r.ID() + "/" + mc.model.ID)
-	label := mc.model.Label
-	b := ui.ButtonBase(c).FillWidth().Height(32).Padding(0, 8).Radius(8).Label(r.Name() + " · " + label)
-	b.OnClick(func() {
-		a.modelMenu = false
-		a.setModel(mc.agent, mc.model.ID)
-	})
-	if b.Hovered() {
+// agentRow is one agent in the picker's left column; choosing it shows its
+// models on the right, it does not switch the chat yet.
+func (a *app) agentRow(c *ui.Context, p *palette, ch *chat, i int) {
+	r := a.runners[i]
+	c.Key("pick-agent/" + r.ID())
+	b := ui.ButtonBase(c).FillWidth().Height(32).Padding(0, 8).Radius(8).Label(Tf("Agent %s", r.Name()))
+	b.OnClick(func() { a.modelAgent, a.modelQuery = i, "" })
+	switch {
+	case i == a.modelAgent:
+		b.Background(p.soft)
+	case b.Hovered():
 		b.Background(p.hover)
 	}
 	b.Children(func() {
 		ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
-			t := ui.Text(c, label).FontSize(13).TextColor(p.text).SingleLine().Grow(1).MinWidth(0)
-			if mc.model.ID != "" && mc.model.ID == mc.model.Label {
-				t.Font(monoFont).FontSize(12)
+			agentBadge(c, p, r.ID(), 16)
+			ui.Text(c, r.Name()).FontSize(13).TextColor(p.text).SingleLine().Grow(1).MinWidth(0)
+			if i == ch.agent {
+				ui.Column(c).Size(6, 6).Radius(3).Background(p.accent)
 			}
-			if mc.model.Recent {
-				ui.Text(c, T("terakhir")).Font(monoFont).FontSize(10).TextColor(p.faint)
+		})
+	})
+}
+
+func (a *app) modelColumn(c *ui.Context, p *palette, ch *chat) {
+	i := a.modelAgent
+	r := a.runners[i]
+	ui.Row(c).FillWidth().Gap(8).Padding(6, 8, 2, 8).AlignItems(ui.Center).Children(func() {
+		agentBadge(c, p, r.ID(), 18)
+		ui.Text(c, r.Name()).FontSize(13.5).FontWeight(650).TextColor(p.text)
+		ui.Spacer(c)
+		if e := a.catalog.errs[r.ID()]; e != "" {
+			ui.Text(c, T("daftar model gagal")).FontSize(10.5).TextColor(p.warn).Tooltip(e)
+		} else if a.catalog.loading[r.ID()] {
+			ui.Text(c, T("memuat…")).FontSize(10.5).TextColor(p.faint)
+		}
+	})
+	top, rest, hidden := a.modelSections(i, a.modelQuery)
+	ui.Scroll(c).MaxHeight(400).FillWidth().Children(func() {
+		ui.Column(c).FillWidth().Gap(1).Padding(0, 0, 4, 0).Children(func() {
+			if r.ID() == "claude" && a.modelQuery == "" {
+				a.accountRows(c, p, ch, i)
 			}
-			if selected {
-				ui.Icon(c, icCheck).FontSize(14).TextColor(p.accent)
+			for _, sec := range top {
+				sectionTitle(c, p, T(sec.title))
+				for _, m := range sec.models {
+					a.modelRow(c, p, ch, i, m)
+				}
 			}
+			ui.Column(c).FillWidth().Padding(6, 2, 2, 2).Children(func() {
+				ui.TextInputBase(c, &a.modelQuery).Label(T("Cari model")).Placeholder(Tf("Cari model %s…", r.Name())).FontSize(13).
+					Height(30).Padding(0, 10).Radius(8).Background(p.base).Border(1, p.line).FillWidth().AutoFocus()
+			})
+			for _, m := range rest {
+				a.modelRow(c, p, ch, i, m)
+			}
+			switch {
+			case a.modelQuery != "" && len(rest) == 0:
+				ui.Text(c, T("Tidak ada model yang cocok")).FontSize(12.5).TextColor(p.muted).Padding(8)
+			case hidden > 0:
+				ui.Text(c, Tf("Ketik untuk mencari %d model lain.", hidden)).FontSize(11).TextColor(p.faint).Padding(4, 8)
+			}
+		})
+	})
+}
+
+func sectionTitle(c *ui.Context, p *palette, title string) {
+	ui.Text(c, title).Font(monoFont).FontSize(10.5).TextColor(p.faint).Padding(8, 8, 3, 8)
+}
+
+// modelRow chooses model m of runner i; its star adds the model to the
+// agent's favorites or takes it out.
+func (a *app) modelRow(c *ui.Context, p *palette, ch *chat, i int, m agent.Model) {
+	r := a.runners[i]
+	selected := i == ch.agent && m.ID == ch.model
+	c.Key(r.ID() + "/" + m.ID)
+	label := m.Label
+	if m.ID == "" {
+		label = T("Bawaan agent")
+		if m.Label != "" && m.Label != T("Bawaan") {
+			label = m.Label
+		}
+	}
+	ui.Row(c).FillWidth().Gap(2).AlignItems(ui.Center).Children(func() {
+		b := ui.ButtonBase(c).Grow(1).MinWidth(0).Height(32).Padding(0, 8).Radius(8).Label(r.Name() + " · " + label)
+		b.OnClick(func() {
+			a.modelMenu = false
+			a.setModel(i, m.ID)
+		})
+		if b.Hovered() {
+			b.Background(p.hover)
+		}
+		b.Children(func() {
+			ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
+				t := ui.Text(c, label).FontSize(13).TextColor(p.text).SingleLine().Grow(1).MinWidth(0)
+				if m.ID != "" && m.ID == m.Label {
+					t.Font(monoFont).FontSize(12)
+				}
+				if m.ID != "" && m.ID == a.prefs.DefaultModels[r.ID()] {
+					ui.Text(c, T("bawaan sesi baru")).Font(monoFont).FontSize(10).TextColor(p.faint)
+				}
+				if selected {
+					ui.Icon(c, icCheck).FontSize(14).TextColor(p.accent)
+				}
+			})
+		})
+		if m.ID == "" {
+			ui.Column(c).Width(26)
+			return
+		}
+		pinned := a.pinned(r.ID(), m.ID)
+		star := ui.ButtonBase(c).Size(26, 26).Radius(6).Label(map[bool]string{true: T("Hapus favorit "), false: T("Favoritkan ")}[pinned] + label)
+		star.OnClick(func() { a.togglePin(r.ID(), m.ID) })
+		if star.Hovered() {
+			star.Background(p.hover)
+		}
+		star.Children(func() {
+			ui.Row(c).FillWidth().FillHeight().AlignItems(ui.Center).Justify(ui.Center).Children(func() {
+				if pinned {
+					ui.Icon(c, icStarFill).FontSize(13).TextColor(p.accent)
+				} else if star.Hovered() {
+					ui.Icon(c, icStar).FontSize(13).TextColor(p.muted)
+				} else {
+					ui.Icon(c, icStar).FontSize(13).TextColor(p.line)
+				}
+			})
 		})
 	})
 }
@@ -222,8 +337,10 @@ func (a *app) modelRow(c *ui.Context, p *palette, ch *chat, mc modelChoice) {
 func (a *app) installed(i int) bool {
 	if a.installedRunners == nil {
 		a.installedRunners = make([]bool, len(a.runners))
+		a.runnerPaths = make([]string, len(a.runners))
 		for j, r := range a.runners {
 			a.installedRunners[j] = agent.Installed(r)
+			a.runnerPaths[j] = agent.BinaryPath(r)
 		}
 	}
 	return i >= 0 && i < len(a.installedRunners) && a.installedRunners[i]

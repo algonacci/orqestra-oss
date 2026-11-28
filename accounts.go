@@ -155,8 +155,10 @@ func (a *app) accountLabel(ch *chat) string {
 }
 
 // accountRows lists the Claude accounts in the model popover.
-func (a *app) accountRows(c *ui.Context, p *palette, ch *chat) {
-	if len(a.profiles) < 2 || a.runnerOf(ch).ID() != "claude" || a.modelQuery != "" {
+// claude is runner index of Claude Code; a chat on another agent switches
+// to it (with its default model) before the account is set.
+func (a *app) accountRows(c *ui.Context, p *palette, ch *chat, claude int) {
+	if len(a.profiles) < 2 {
 		return
 	}
 	current := a.accountLabel(ch)
@@ -167,6 +169,9 @@ func (a *app) accountRows(c *ui.Context, p *palette, ch *chat) {
 			b := ui.ButtonBase(c).Height(22).Padding(0, 8).Radius(6).Label(T("Pakai akun paling lega: ") + best)
 			b.OnClick(func() {
 				a.modelMenu = false
+				if a.cur().agent != claude {
+					a.setModel(claude, a.defaultModel(claude))
+				}
 				a.useRoomiest()
 			})
 			if b.Hovered() {
@@ -185,6 +190,9 @@ func (a *app) accountRows(c *ui.Context, p *palette, ch *chat) {
 		b := ui.ButtonBase(c).FillWidth().Height(44).Padding(0, 8).Radius(8).Label(T("Akun ") + pr.Name)
 		b.OnClick(func() {
 			a.modelMenu = false
+			if a.cur().agent != claude {
+				a.setModel(claude, a.defaultModel(claude))
+			}
 			a.setAccount(pr.Name)
 		})
 		if b.Hovered() {

@@ -69,7 +69,8 @@ Everything is in one folder:
 - `orqestra.db` — SQLite: entities, domains, projects, sessions, runs,
   events, Inbox. Back this file up (the macOS installer does it before every
   install, into `backups/`).
-- `settings.json` — language, theme, sidebar, scope.
+- `settings.json` — language, theme, sidebar, scope, agents and models
+  (hidden agents, defaults, favorites).
 - `attachments/` — images pasted into chats.
 - `boards/` — the last good result of each board.
 
