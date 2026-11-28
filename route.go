@@ -111,6 +111,30 @@ func (a *app) goForward() {
 	}
 }
 
+// freshSession opens Agent → Sesi on an empty session (owner, 28 Nov:
+// "maunya new session kosongan", not the last chat): an empty one that
+// exists is reused, otherwise one is made with the current agent and folder.
+// Picking a session in the list (openSession) still opens that session.
+func (a *app) freshSession() {
+	if a.closed || a.quitting || a.modal() {
+		return
+	}
+	idx := -1
+	for i, ch := range a.chats {
+		if ch.empty() && !ch.busy {
+			idx = i
+			break
+		}
+	}
+	if idx >= 0 {
+		a.selectChat(idx)
+	} else {
+		a.openChat(a.newSessionAgent(), a.cur().dir)
+	}
+	a.navigate(route{view: viewSessions})
+	a.cur().focus = true
+}
+
 // openSession shows the session at index i in Agent → Sesi.
 func (a *app) openSession(i int) {
 	a.selectChat(i)
@@ -255,7 +279,15 @@ func (a *app) navSections() []navSection {
 // openSpace shows the page last open in a room, or its first page.
 func (a *app) openSpace(id string) {
 	if r, ok := a.spaceRoute[id]; ok {
+		if r.view == viewSessions {
+			a.freshSession()
+			return
+		}
 		a.navigate(r)
+		return
+	}
+	if id == "agent" {
+		a.freshSession()
 		return
 	}
 	for _, sec := range a.navSections() {

@@ -219,7 +219,9 @@ else:
         call = app[3]
         assert not has(call, "Pesan")
         sessions_view(call)
-        assert has(call, "OPENCODE other")
+        # Agent → Sesi opens on an empty session; the past one is in the list.
+        act(call, "other")
+        wait_label(call, "OPENCODE other")
         assert any(n.get("label") == "Pesan" and n.get("value") == "draft survives" for n in nodes(call))
         send(call, "continue", "OPENCODE continue")
         act(call, "remember")
@@ -240,7 +242,8 @@ else:
 
         app = launch()
         sessions_view(app[3])
-        assert has(app[3], "Terputus saat aplikasi ditutup; kirim pesan untuk melanjutkan sesi.")
+        act(app[3], "remember")
+        wait_label(app[3], "Terputus saat aplikasi ditutup; kirim pesan untuk melanjutkan sesi.")
         send(app[3], "continue", "CLAUDE continue")
         close(app)
         h = sessions()

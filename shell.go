@@ -370,7 +370,13 @@ func (a *app) sessionGroups(c *ui.Context, p *palette) {
 func (a *app) navRow(c *ui.Context, p *palette, it navItem) {
 	active := a.route.view == it.r.view && (it.r.id == "" || a.route.id == it.r.id)
 	b := ui.ButtonBase(c).FillWidth().Height(30).Padding(0, 10).Radius(7).Label(it.label)
-	b.OnClick(func() { a.navigate(it.r) })
+	b.OnClick(func() {
+		if it.r.view == viewSessions {
+			a.freshSession() // a new empty session, not the last chat
+			return
+		}
+		a.navigate(it.r)
+	})
 	if it.key != "" {
 		b.Tooltip(it.label + " · " + shortcutHint(it.key))
 	}

@@ -40,7 +40,7 @@ func (a *app) commands() []command {
 		{"go:quick", T("Buka ") + T("Quick Launch"), "0", ui.Key0, ui.Cmd, open, func() { a.navigate(route{view: viewQuick}) }},
 		{"go:command", T("Buka ") + T("Command Center"), "1", ui.Key1, ui.Cmd, open, func() { a.navigate(route{view: viewCommand}) }},
 		{"go:inbox", T("Buka Inbox"), "2", ui.Key2, ui.Cmd, open, func() { a.navigate(route{view: viewInbox}) }},
-		{"go:sessions", T("Buka Sesi agent"), "3", ui.Key3, ui.Cmd, open, func() { a.navigate(route{view: viewSessions}) }},
+		{"go:sessions", T("Buka Sesi agent"), "3", ui.Key3, ui.Cmd, open, a.freshSession},
 		{"back", T("Kembali"), "[", ui.KeyBracketLeft, ui.Cmd, open && len(a.back) > 0, a.goBack},
 		{"forward", T("Maju"), "]", ui.KeyBracketRight, ui.Cmd, open && len(a.forward) > 0, a.goForward},
 		{"sidebar", T("Tampilkan/sembunyikan navigasi"), "B", ui.KeyB, ui.Cmd, open, a.toggleSidebar},

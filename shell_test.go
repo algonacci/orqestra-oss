@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -574,5 +575,37 @@ func TestRoomsSwitchAndRemember(t *testing.T) {
 				t.Fatalf("%s listed in room %s but belongs to %s", it.label, sec.space, spaceOf(it.r.view))
 			}
 		}
+	}
+}
+
+// Agent → Sesi opens on an empty session, reusing one that exists; the
+// list still opens a past session.
+func TestAgentRoomOpensFreshSession(t *testing.T) {
+	a, _ := newTestApp(fakeRunner{name: "claude"})
+	a.cur().title = "Lama"
+	a.cur().add(roleUser, "pesan lama", "")
+	a.navigate(route{view: viewCommand})
+	tt := ui.NewTester(a.view, 1280, 820)
+	if err := tt.Click("Agent"); err != nil { // the rail
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if a.route.view != viewSessions || !a.cur().empty() || len(a.chats) != 2 {
+		t.Fatalf("route %+v, empty %v, chats %d", a.route, a.cur().empty(), len(a.chats))
+	}
+	if err := tt.Click("Lama"); err != nil { // the session list
+		t.Fatal(err)
+	}
+	if a.cur().title != "Lama" {
+		t.Fatal("the list did not open the past session")
+	}
+	tt.Frame()
+	tt.Key(ui.Cmd, ui.Key3) // Sesi (⌘3); the breadcrumb also reads "Sesi"
+	if !a.cur().empty() || len(a.chats) != 2 {
+		var titles []string
+		for _, c := range a.chats {
+			titles = append(titles, c.title+"/"+strconv.Itoa(len(c.msgs)))
+		}
+		t.Fatalf("empty session not reused: %d chats %v active %d route %+v", len(a.chats), titles, a.active, a.route)
 	}
 }
