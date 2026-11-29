@@ -5,7 +5,6 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"os/exec"
 	"strings"
 )
 
@@ -93,7 +92,7 @@ func (p *piParser) exited(e Event) Event {
 // Models runs `pi --list-models`: a table whose first two columns are
 // provider and model, from pi's logins and models.json.
 func (p Pi) Models(ctx context.Context) ([]Model, error) {
-	out, err := exec.CommandContext(ctx, p.bin(), "--list-models").Output()
+	out, err := newAgentCommandContext(ctx, p.bin(), "--list-models").Output()
 	if err != nil {
 		return nil, err
 	}

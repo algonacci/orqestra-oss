@@ -3,7 +3,6 @@ package agent
 import (
 	"context"
 	"encoding/json"
-	"os/exec"
 	"time"
 )
 
@@ -22,6 +21,13 @@ type Opencode struct {
 
 func (Opencode) ID() string   { return "opencode" }
 func (Opencode) Name() string { return "opencode" }
+
+func (o Opencode) Binary() string {
+	if o.Bin != "" {
+		return o.Bin
+	}
+	return "opencode"
+}
 
 func (o Opencode) Run(ctx context.Context, req Request, emit func(Event)) {
 	bin := o.Bin
@@ -70,7 +76,7 @@ func (o Opencode) Run(ctx context.Context, req Request, emit func(Event)) {
 func withExportedUsage(bin, dir string, e Event) Event {
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, bin, "session", "export", e.SessionID)
+	cmd := newAgentCommandContext(ctx, bin, "session", "export", e.SessionID)
 	cmd.Dir = dir
 	out, err := cmd.Output()
 	if err != nil {
@@ -115,8 +121,10 @@ type opencodeLine struct {
 	Type      string `json:"type"`
 	SessionID string `json:"sessionID"`
 	Error     *struct {
-		Name string `json:"name"`
-		Data struct {
+		Name    string `json:"name"`
+		Type    string `json:"type"`
+		Message string `json:"message"`
+		Data    struct {
 			Message string `json:"message"`
 		} `json:"data"`
 	} `json:"error"`
@@ -175,9 +183,15 @@ func (p *opencodeParser) parse(line []byte) ([]Event, bool) {
 	case "error":
 		msg := "opencode error"
 		if l.Error != nil {
-			msg = l.Error.Name
-			if l.Error.Data.Message != "" {
+			switch {
+			case l.Error.Data.Message != "":
 				msg = l.Error.Data.Message
+			case l.Error.Message != "":
+				msg = l.Error.Message
+			case l.Error.Name != "":
+				msg = l.Error.Name
+			case l.Error.Type != "":
+				msg = l.Error.Type
 			}
 		}
 		return append(out, Event{Kind: Error, Text: msg, SessionID: p.session}), true

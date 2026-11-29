@@ -24,6 +24,13 @@ type Claude struct {
 func (Claude) ID() string   { return "claude" }
 func (Claude) Name() string { return "Claude Code" }
 
+func (c Claude) Binary() string {
+	if c.Bin != "" {
+		return c.Bin
+	}
+	return "claude"
+}
+
 func (c Claude) Run(ctx context.Context, req Request, emit func(Event)) {
 	bin := c.Bin
 	if bin == "" {

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -138,7 +139,7 @@ func TestBoardRefreshCacheAndFailure(t *testing.T) {
 		}
 	}
 	cache := boardCachePath(a.dbPath, "p1", "bisnis")
-	if st, err := os.Stat(cache); err != nil || st.Mode().Perm() != 0o600 {
+	if st, err := os.Stat(cache); err != nil || (runtime.GOOS != "windows" && st.Mode().Perm() != 0o600) {
 		t.Fatalf("cache %v %v", st, err)
 	}
 

@@ -6,7 +6,6 @@ import (
 	"context"
 	"encoding/json"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 )
@@ -53,7 +52,7 @@ func (o Opencode) Models(ctx context.Context) ([]Model, error) {
 	if bin == "" {
 		bin = lookPath("opencode")
 	}
-	out, err := exec.CommandContext(ctx, bin, "models").Output()
+	out, err := newAgentCommandContext(ctx, bin, "models").Output()
 	if err != nil {
 		return nil, err
 	}

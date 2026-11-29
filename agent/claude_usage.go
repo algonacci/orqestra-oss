@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"os"
-	"os/exec"
 	"regexp"
 	"strconv"
 	"strings"
@@ -33,7 +32,7 @@ func (c Claude) Limits(ctx context.Context, p ClaudeProfile) (ClaudeLimits, erro
 	if bin == "" {
 		bin = lookPath("claude")
 	}
-	cmd := exec.CommandContext(ctx, bin, "-p", "/usage", "--output-format", "text")
+	cmd := newAgentCommandContext(ctx, bin, "-p", "/usage", "--output-format", "text")
 	cmd.Env = claudeEnv(p.Dir)
 	// Home is the folder the owner's profiles already trust; an untrusted cwd
 	// makes headless Claude exit at the trust dialog.

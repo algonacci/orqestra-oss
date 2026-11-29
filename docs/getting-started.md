@@ -17,6 +17,9 @@
 
 ## Build and run
 
+On Windows, see [Native Windows setup](windows.md) for CLI installation,
+PATH discovery, the native installer, and race-test prerequisites.
+
 ```sh
 git clone https://github.com/algonacci/orqestra-oss
 cd orqestra-oss

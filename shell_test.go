@@ -335,7 +335,7 @@ func TestProjectWorkspace(t *testing.T) {
 	a.addEntity()
 	ent := a.ops.entities[0].ID
 	ctx, repo := t.TempDir(), t.TempDir()
-	manifest := `{"version":1,"description":"HR untuk Acme","dev_dir":"` + repo + `",
+	manifest := `{"version":1,"description":"HR untuk Acme","dev_dir":` + strconv.Quote(repo) + `,
 	  "links":[{"label":"HR produksi","url":"https://hr.example"}],
 	  "checks":[{"label":"Container","command":"docker ps"},{"label":"MySQL","command":"false"}]}`
 	if err := os.WriteFile(filepath.Join(ctx, "orqestra.json"), []byte(manifest), 0o600); err != nil {

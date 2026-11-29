@@ -108,15 +108,15 @@ func Installed(r Runner) bool {
 
 // BinaryPath is the file runner r starts on this device, found as
 // Installed finds it; "" when it is missing. A runner that names no binary
-// (Claude, opencode) is looked up by its ID, for display only: Installed
-// still counts it as present.
+// is looked up by its ID, for display only: Installed still counts it as
+// present.
 func BinaryPath(r Runner) string {
 	bin := r.ID()
 	if b, ok := r.(interface{ Binary() string }); ok {
 		bin = b.Binary()
 	}
 	p := lookPath(bin)
-	if !strings.Contains(p, "/") {
+	if !strings.ContainsAny(p, `/\`) {
 		return ""
 	}
 	if st, err := os.Stat(p); err != nil || st.IsDir() {
