@@ -116,7 +116,7 @@ func BinaryPath(r Runner) string {
 		bin = b.Binary()
 	}
 	p := lookPath(bin)
-	if !strings.Contains(p, "/") {
+	if !strings.ContainsAny(p, `/\`) {
 		return ""
 	}
 	if st, err := os.Stat(p); err != nil || st.IsDir() {

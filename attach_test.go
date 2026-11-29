@@ -6,6 +6,7 @@ import (
 	"image/png"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -55,7 +56,7 @@ func TestImagesPastedAndDroppedGoToTheAgent(t *testing.T) {
 	}
 	for _, p := range ch.attach {
 		st, err := os.Stat(p)
-		if err != nil || st.Mode().Perm() != 0o600 || !strings.HasPrefix(p, a.attachRoot) {
+		if err != nil || (runtime.GOOS != "windows" && st.Mode().Perm() != 0o600) || !strings.HasPrefix(p, a.attachRoot) {
 			t.Fatalf("stored %s: %v %v", p, st, err)
 		}
 	}

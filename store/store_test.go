@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 	"testing/fstest"
 	"time"
@@ -134,7 +135,7 @@ func TestMigrateV1ToV2KeepsEntities(t *testing.T) {
 	if es[0].ContextDir != "/x/Acme Group" || es[0].MainSession != "s-1" {
 		t.Fatalf("%+v", es[0])
 	}
-	if st, err := os.Stat(path + ".bak-v1"); err != nil || st.Mode().Perm() != 0o600 {
+	if st, err := os.Stat(path + ".bak-v1"); err != nil || (runtime.GOOS != "windows" && st.Mode().Perm() != 0o600) {
 		t.Fatalf("backup before migrating v1: %v %v", err, st)
 	}
 }
@@ -271,8 +272,8 @@ func TestFilesPrivate(t *testing.T) {
 	}
 	for _, p := range []string{path, path + "-wal", path + "-shm"} {
 		st, err := os.Stat(p)
-		if err != nil || st.Mode().Perm() != 0o600 {
-			t.Fatalf("%s: %v %v", p, st.Mode(), err)
+		if err != nil || (runtime.GOOS != "windows" && st.Mode().Perm() != 0o600) {
+			t.Fatalf("%s: %v %v", p, st, err)
 		}
 	}
 }
@@ -306,7 +307,11 @@ func TestProjectsAndSessionLinks(t *testing.T) {
 
 // A path with "#", "?", "%" or spaces opens the file it names.
 func TestOpenOddPath(t *testing.T) {
-	dir := filepath.Join(t.TempDir(), "a#b?c %41 d")
+	name := "a#b?c %41 d"
+	if runtime.GOOS == "windows" {
+		name = "a#bc %41 d" // '?' is not a valid Windows filename character.
+	}
+	dir := filepath.Join(t.TempDir(), name)
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		t.Fatal(err)
 	}

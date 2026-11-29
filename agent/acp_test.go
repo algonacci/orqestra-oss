@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -309,7 +310,11 @@ func resumeCap(scenario string) any {
 // cursor-agent) is found by that name.
 func TestACPAltBinary(t *testing.T) {
 	dir := t.TempDir()
-	alt := filepath.Join(dir, "orq-alt-agent")
+	name := "orq-alt-agent"
+	if runtime.GOOS == "windows" {
+		name += ".exe"
+	}
+	alt := filepath.Join(dir, name)
 	if err := os.WriteFile(alt, []byte("#!/bin/sh\n"), 0o700); err != nil {
 		t.Fatal(err)
 	}
@@ -399,12 +404,12 @@ func TestACPAuthenticate(t *testing.T) {
 // order stays in front.
 func TestExtendedPath(t *testing.T) {
 	exists := func(d string) bool { return d != "/nix/var/nix/profiles/default/bin" }
-	got := extendedPath("/usr/bin:/opt/homebrew/bin", "/home/u", "u", exists)
-	parts := strings.Split(got, ":")
+	got := extendedPath(strings.Join([]string{"/usr/bin", "/opt/homebrew/bin"}, string(os.PathListSeparator)), "/home/u", "u", exists)
+	parts := filepath.SplitList(got)
 	if parts[0] != "/usr/bin" || parts[1] != "/opt/homebrew/bin" || strings.Count(got, "/opt/homebrew/bin") != 1 || strings.Contains(got, "/nix/var") {
 		t.Fatalf("path %s", got)
 	}
-	if !strings.Contains(got, "/home/u/.local/bin") || !strings.Contains(got, "/etc/profiles/per-user/u/bin") {
+	if !strings.Contains(got, filepath.Join("/home/u", ".local/bin")) || !strings.Contains(got, "/etc/profiles/per-user/u/bin") {
 		t.Fatalf("missing per-user dirs: %s", got)
 	}
 }

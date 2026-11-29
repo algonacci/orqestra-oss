@@ -15,6 +15,9 @@ func TestMain(m *testing.M) {
 		panic(err)
 	}
 	os.Setenv("HOME", dir)
+	os.Setenv("USERPROFILE", dir)
+	os.Setenv("APPDATA", filepath.Join(dir, "AppData", "Roaming"))
+	os.Setenv("LOCALAPPDATA", filepath.Join(dir, "AppData", "Local"))
 	os.Setenv("XDG_CONFIG_HOME", filepath.Join(dir, ".config"))
 	defaultLang = langID // tests look for the Indonesian source text
 	setLang("")

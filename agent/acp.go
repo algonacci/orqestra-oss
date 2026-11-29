@@ -60,7 +60,7 @@ func (a ACP) Name() string { return a.NameV }
 // Binary is the first of Bin and AltBins found on this device, else Bin.
 func (a ACP) Binary() string {
 	for _, b := range append([]string{a.Bin}, a.AltBins...) {
-		if strings.Contains(lookPath(b), "/") {
+		if strings.ContainsAny(lookPath(b), `/\`) {
 			return b
 		}
 	}
