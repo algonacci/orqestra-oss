@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"time"
 )
@@ -31,7 +32,7 @@ func runLines(ctx context.Context, bin string, args []string, dir string, env []
 // it, so closing the write end is what the child sees as EOF.
 func runLinesStdin(ctx context.Context, bin string, args []string, dir string, env []string, stdin *os.File,
 	emit func(Event), parse func(line []byte) (events []Event, done bool)) {
-	cmd := exec.CommandContext(ctx, bin, args...)
+	cmd := newAgentCommandContext(ctx, bin, args...)
 	cmd.Dir = dir
 	cmd.Env = env // nil inherits the app's environment
 	if stdin != nil {
@@ -126,8 +127,7 @@ func lookPath(bin string) string {
 	}
 	home, _ := os.UserHomeDir()
 	for _, dir := range []string{".local/bin", "." + bin + "/bin", ".bun/bin", ".npm-global/bin", "go/bin"} {
-		p := home + "/" + dir + "/" + bin
-		if st, err := os.Stat(p); err == nil && !st.IsDir() {
+		if p, err := exec.LookPath(filepath.Join(home, dir, bin)); err == nil {
 			return p
 		}
 	}
@@ -157,7 +157,11 @@ func summarize(s string, n int) string {
 // shell's own PATH, when there is one, keeps its order in front.
 func ExtendPath() {
 	home, _ := os.UserHomeDir()
-	os.Setenv("PATH", extendedPath(os.Getenv("PATH"), home, os.Getenv("USER"), func(d string) bool {
+	path := os.Getenv("PATH")
+	if userPath := installedUserPath(); userPath != "" {
+		path += string(os.PathListSeparator) + userPath
+	}
+	os.Setenv("PATH", extendedPath(path, home, os.Getenv("USER"), func(d string) bool {
 		st, err := os.Stat(d)
 		return err == nil && st.IsDir()
 	}))
@@ -173,6 +177,11 @@ func extendedPath(cur, home, user string, exists func(string) bool) string {
 	if home != "" {
 		for _, d := range []string{".local/bin", ".bun/bin", "Library/pnpm", ".npm-global/bin", ".cargo/bin", "go/bin", ".nix-profile/bin"} {
 			dirs = append(dirs, filepath.Join(home, d))
+		}
+		if runtime.GOOS == "windows" {
+			for _, d := range []string{"AppData/Roaming/npm", "AppData/Local/Programs/nodejs", "AppData/Local/Microsoft/WinGet/Links", "AppData/Local/cursor-agent"} {
+				dirs = append(dirs, filepath.Join(home, d))
+			}
 		}
 	}
 	if user != "" {

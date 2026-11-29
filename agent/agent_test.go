@@ -126,6 +126,20 @@ func TestOpencodeParserError(t *testing.T) {
 	}
 }
 
+func TestOpencodeCurrentErrorFormat(t *testing.T) {
+	for _, tc := range []struct{ input, want string }{
+		{`{"type":"error","error":{"type":"provider.invalid-request","message":"model unavailable for this account","status":400}}`, "model unavailable for this account"},
+		{`{"type":"error","error":{"name":"ProviderAuthError"}}`, "ProviderAuthError"},
+		{`{"type":"error","error":{"type":"provider.unavailable"}}`, "provider.unavailable"},
+		{`{"type":"error","error":{}}`, "opencode error"},
+	} {
+		got, done := (&opencodeParser{}).parse([]byte(tc.input))
+		if !done || len(got) != 1 || got[0].Kind != Error || got[0].Text != tc.want {
+			t.Fatalf("%s: %+v done=%v", tc.input, got, done)
+		}
+	}
+}
+
 // fakeCLI writes a script that prints the given output, so Run is tested
 // end to end through a real child process without calling a model.
 func fakeCLI(t *testing.T, output string, exit int, sleep bool) string {

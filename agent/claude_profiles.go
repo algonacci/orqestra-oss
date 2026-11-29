@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 )
@@ -80,7 +79,7 @@ func (c Claude) Status(ctx context.Context, p ClaudeProfile) ClaudeProfile {
 	if bin == "" {
 		bin = lookPath("claude")
 	}
-	cmd := exec.CommandContext(ctx, bin, "auth", "status")
+	cmd := newAgentCommandContext(ctx, bin, "auth", "status")
 	cmd.Env = claudeEnv(p.Dir)
 	out, err := cmd.Output()
 	if err != nil && len(out) == 0 {

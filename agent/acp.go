@@ -205,7 +205,8 @@ func (a ACP) start(ctx context.Context, dir, model string) (*acpConn, error) {
 	}
 	// The process outlives ctx by a moment so a cancelled turn can send
 	// session/cancel; close kills it.
-	cmd := exec.Command(lookPath(a.Binary()), args...)
+	cmd := newAgentCommand(a.Binary(), args...)
+	cmd.WaitDelay = 3 * time.Second
 	cmd.Dir = dir
 	t := &acpConn{a: a, cmd: cmd, waiting: map[int]chan acpMsg{}, tools: map[string]*acpTool{}, ctx: ctx}
 	cmd.Stderr = &t.stderr
