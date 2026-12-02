@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/algonacci/orqestra-oss/agent"
+	"github.com/algonacci/orqestra-oss/cloudsync"
 	"github.com/algonacci/orqestra-oss/store"
 	"github.com/egoist/mygo/ui"
 	cmdui "github.com/egoist/mygo/ui/command"
@@ -103,12 +104,33 @@ type app struct {
 	limitsLoading map[string]bool
 	home          string
 
-	deleted    map[string]tombstone // uid -> when this device or another deleted it
-	deleting   bool                 // the delete confirmation is open
-	deleteID   int
-	modelMenu  bool   // the composer's agent/model popover is open
-	modelAgent int    // the agent the popover's right column shows
-	tasks      taskUI // Pekerjaan → Task (tasks.go)
+	// Sync (sync.go, docs/sync.md): off until a server URL is set and this
+	// device signed in. syncCfg is sync.json as last loaded or saved.
+	sync       *cloudsync.Client // nil: this device does not sync
+	syncCfg    cloudsync.Config
+	syncSince  int64
+	syncGen    int // bumped by each startSync: one pull loop at a time
+	syncStatus string
+	syncWarn   bool       // syncStatus is a failure
+	rec        recordSync // records_sync.go: data that follows the account
+	relay      relayLoop  // relay.go: requests from the phone
+	// Account (account.go): who this device is signed in as, the sign-in in
+	// progress, and the sync config folder ("" = cloudsync.ConfigDir()).
+	account      *cloudsync.Account
+	authChecking bool
+	accountErr   string
+	login        loginState
+	syncDir      string
+	held         map[string]cloudsync.Lease // chats another device is running a turn in
+	// mergedProjects is each merged duplicate project to the one it went
+	// into (project_merge.go).
+	mergedProjects map[string]string
+	deleted        map[string]tombstone // uid -> when this device or another deleted it
+	deleting       bool                 // the delete confirmation is open
+	deleteID       int
+	modelMenu      bool   // the composer's agent/model popover is open
+	modelAgent     int    // the agent the popover's right column shows
+	tasks          taskUI // Pekerjaan → Task (tasks.go)
 	// renaming is the chat whose title is being edited in the session list,
 	// 0 for none; renameText is the edit.
 	renaming    int

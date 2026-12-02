@@ -3,6 +3,7 @@ package store
 import (
 	"database/sql"
 	"encoding/json"
+	"strings"
 	"time"
 )
 
@@ -130,7 +131,7 @@ func (s *Store) OpenInbox() ([]InboxItem, error) {
 // Event is one entry of the append-only operational journal.
 type Event struct {
 	ID, Kind, SubjectKind, SubjectID string
-	Actor                            string // principal ID; empty = the system
+	Actor                            string // principal ID, mobile:<device_id> (MobileActor), or empty = the system
 	EntityID, DomainID               string
 	Summary                          string
 	Data                             map[string]any
@@ -144,7 +145,21 @@ func nullStr(s string) any {
 	return s
 }
 
+// MobileActor is the prefix of an actor that is a phone of the mobile relay
+// (actor mobile:<device_id>). A phone is no principal, and actor_id
+// references principals, so its actor is kept in data_json.actor instead.
+const MobileActor = "mobile:"
+
 func (s *Store) Append(e Event) error {
+	actor := nullStr(e.Actor)
+	if strings.HasPrefix(e.Actor, MobileActor) {
+		actor = nil
+		d := map[string]any{"actor": e.Actor}
+		for k, v := range e.Data {
+			d[k] = v
+		}
+		e.Data = d
+	}
 	data := []byte("{}")
 	if len(e.Data) > 0 {
 		var err error
@@ -153,14 +168,14 @@ func (s *Store) Append(e Event) error {
 		}
 	}
 	_, err := s.db.Exec(`INSERT INTO events(id, workspace_id, occurred_at, actor_id, kind, subject_kind, subject_id, entity_id, domain_id, summary, data_json)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, e.ID, s.Workspace, e.At.UnixMilli(), nullStr(e.Actor), e.Kind, e.SubjectKind, e.SubjectID,
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, e.ID, s.Workspace, e.At.UnixMilli(), actor, e.Kind, e.SubjectKind, e.SubjectID,
 		nullStr(e.EntityID), nullStr(e.DomainID), e.Summary, string(data))
 	return err
 }
 
 // RecentEvents lists the newest n events, newest first.
 func (s *Store) RecentEvents(n int) ([]Event, error) {
-	rows, err := s.db.Query(`SELECT id, kind, subject_kind, subject_id, coalesce(actor_id, ''), coalesce(entity_id, ''), coalesce(domain_id, ''), summary, occurred_at
+	rows, err := s.db.Query(`SELECT id, kind, subject_kind, subject_id, coalesce(actor_id, json_extract(data_json, '$.actor'), ''), coalesce(entity_id, ''), coalesce(domain_id, ''), summary, occurred_at
 		FROM events WHERE workspace_id = ? ORDER BY seq DESC LIMIT ?`, s.Workspace, n)
 	if err != nil {
 		return nil, err

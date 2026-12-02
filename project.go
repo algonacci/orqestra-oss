@@ -175,7 +175,7 @@ func (a *app) saveProject(p store.Project, kind, summaryText string) error {
 		return errors.New(T("nama project kosong"))
 	}
 	for _, o := range a.ops.projects {
-		if o.ID != p.ID && strings.EqualFold(o.Name, p.Name) {
+		if o.ID != p.ID && strings.EqualFold(o.Name, p.Name) && !a.mergedDuplicate(o.ID) && !a.mergedDuplicate(p.ID) {
 			if !a.projectInScope(o) {
 				return errors.New(Tf("project %q sudah ada (milik %s, tersembunyi oleh cakupan)", o.Name, a.entityName(o.Entity)))
 			}
@@ -364,7 +364,12 @@ func (a *app) projectsView(c *ui.Context, p *palette) {
 		}).FillWidth()
 		shown := 0
 		card(c, p, T("PROJECT"), func() {
+			merged := 0
 			for _, pr := range a.ops.projects {
+				if a.mergedDuplicate(pr.ID) {
+					merged++
+					continue
+				}
 				if !a.projectInScope(pr) {
 					continue
 				}
@@ -381,7 +386,7 @@ func (a *app) projectsView(c *ui.Context, p *palette) {
 				}
 				a.activityRow(c, p, "▸", p.accent, sub, pr.Name, meta, func() { a.navigate(r) })
 			}
-			hidden := len(a.ops.projects) - shown
+			hidden := len(a.ops.projects) - merged - shown
 			switch {
 			case hidden > 0:
 				name, _ := a.scopeEntity()

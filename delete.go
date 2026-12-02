@@ -1,6 +1,8 @@
 package main
 
 import (
+	"context"
+	"encoding/json"
 	"time"
 
 	"github.com/egoist/mygo/ui"
@@ -61,15 +63,49 @@ func (a *app) deleteChat(id int) {
 			a.deleted = map[string]tombstone{}
 		}
 		a.deleted[ch.uid] = tombstone{At: a.now().UTC()}
+		a.pushTombstones()
 	}
 	a.logChatEvent(ch, "session.deleted", "session", ch.uid, T("Sesi dihapus · ")+chatTitle(ch), a.ops.owner)
 	a.persist()
 }
 
-// pruneTombstones forgets deletions after tombstoneKeep.
+// pushTombstones sends the deletions the server does not have yet.
+func (a *app) pushTombstones() {
+	if a.sync == nil {
+		return
+	}
+	client := a.sync
+	for uid, t := range a.deleted {
+		if t.Synced {
+			continue
+		}
+		body, _ := json.Marshal(savedChat{UID: uid, Updated: t.At, Deleted: true})
+		go func() {
+			ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+			defer cancel()
+			err := client.PutChat(ctx, uid, t.At, body)
+			if err == nil {
+				err = client.DeleteSessions(ctx, uid)
+			}
+			a.host.Update(func() {
+				if err == nil {
+					if cur, ok := a.deleted[uid]; ok && cur.At.Equal(t.At) {
+						cur.Synced = true
+						a.deleted[uid] = cur
+						a.persist()
+					}
+				}
+				a.syncResult(err)
+			})
+		}()
+	}
+}
+
+// pruneTombstones forgets deletions after tombstoneKeep. With sync set up,
+// only the ones the server has: until then they still have to be sent.
 func (a *app) pruneTombstones() {
 	for uid, t := range a.deleted {
-		if a.now().Sub(t.At) > tombstoneKeep {
+		if (t.Synced || !a.syncCfg.Enabled()) && a.now().Sub(t.At) > tombstoneKeep {
 			delete(a.deleted, uid)
 		}
 	}
@@ -83,6 +119,9 @@ func (a *app) deleteDialog(c *ui.Context) {
 		}
 	}
 	note := T("Transcript-nya hilang dari Orqestra.")
+	if a.sync != nil {
+		note = T("Transcript-nya hilang dari Orqestra di semua device yang sinkron, begitu juga salinan sesinya di server.")
+	}
 	if confirmed(c, &a.deleting, Tf("Hapus %s?", title), note+T(" Sesi agent di device ini tidak disentuh."), T("Hapus")) {
 		a.deleteChat(a.deleteID)
 	}

@@ -24,7 +24,6 @@ type sentFollowup struct {
 func (a *app) sendDuring(ch *chat, prompt string, images []string) {
 	m := ch.add(roleUser, prompt, "")
 	m.images = images
-	ch.input, ch.attach, ch.attachErr = "", nil, ""
 	ch.updated = a.now()
 	ch.streaming = nil // the agent's next text starts a new message
 	m.queued = true

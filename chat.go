@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -9,6 +10,7 @@ import (
 	"time"
 
 	"github.com/algonacci/orqestra-oss/agent"
+	"github.com/algonacci/orqestra-oss/cloudsync"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -160,6 +162,7 @@ func (a *app) send() {
 		prompt = "See the attachment."
 	}
 	if ch.busy {
+		ch.input, ch.attach, ch.attachErr = "", nil, ""
 		a.sendDuring(ch, prompt, images)
 		return
 	}
@@ -226,7 +229,24 @@ func (a *app) startTurn(ch *chat, prompt string, images []string) {
 	emit := func(e agent.Event) {
 		a.host.Update(func() { a.apply(ch, gen, e) })
 	}
-	go r.Run(ctx, req, emit)
+	job := a.syncJob(ch)
+	go func() {
+		// With sync, the chat is leased to this device for the turn and its
+		// agent session is brought here first if another device made it.
+		stop, err := job.before(ctx, req)
+		var held *cloudsync.HeldError
+		if errors.As(err, &held) {
+			a.host.Update(func() { a.refused(ch, gen, prompt, held) })
+			return
+		}
+		if err != nil {
+			emit(agent.Event{Kind: agent.Error, Text: err.Error()})
+			return
+		}
+		r.Run(ctx, req, emit)
+		stop()
+		job.after()
+	}()
 }
 
 func (a *app) apply(ch *chat, gen uint64, e agent.Event) {
@@ -287,6 +307,7 @@ func (a *app) apply(ch *chat, gen uint64, e agent.Event) {
 			}
 		}
 		ch.focus = ch == a.cur()
+		a.pushChat(ch) // the turn is over: share it with the other devices
 		a.limitsAfterTurn(ch)
 	}
 	if e.Kind == agent.TextDelta || e.Kind == agent.Text {

@@ -343,6 +343,7 @@ func (a *app) settingsView(c *ui.Context, p *palette) {
 				ghostButton(c, p, notifyLabel(a.prefs), a.toggleNotifications)
 			})
 		}).FillWidth()
+		a.syncCard(c, p)
 		card(c, p, T("IZIN CLAUDE: PERINTAH DEV"), func() {
 			ui.Text(c, T("Sesi dengan izin \"Edit + perintah dev\" boleh menjalankan perintah ini tanpa bertanya. Ubah lewat claude_dev_commands di settings.json.")).
 				FontSize(12).TextColor(p.muted).Wrap()

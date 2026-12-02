@@ -54,7 +54,7 @@ Three rules guide it:
 
 ## Not planned for the starter
 
-- A hosted service, accounts or sign-in
+- A hosted service (sync is self-hosted and optional: [sync.md](sync.md))
 - Its own model provider or API keys
 - Telemetry
 

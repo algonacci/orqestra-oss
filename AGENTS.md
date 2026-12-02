@@ -7,7 +7,9 @@ in this repository. Humans: see [docs/](docs/README.md).
 
 A Go + [MyGo](https://mygo.egoist.dev) desktop app that runs coding-agent
 CLIs headless and shows their sessions, approvals, runs, projects and
-dashboards. Local only: SQLite, no server, no sign-in.
+dashboards. Local first: SQLite; optional sync with a self-hosted server
+(`cloudsync/`, [docs/sync.md](docs/sync.md)) that is off and makes no
+network request until a server URL is set. Never add a default server URL.
 Architecture: [docs/architecture.md](docs/architecture.md).
 
 ## Commands

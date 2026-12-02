@@ -1,6 +1,7 @@
 package main
 
 import (
+	"strings"
 	"time"
 
 	"github.com/algonacci/orqestra-oss/agent"
@@ -173,26 +174,31 @@ func (a *app) finishRun(ch *chat, status, errText string) {
 
 // requestApproval records a permission prompt and puts it in the Inbox. The
 // returned close function records the answer (or its expiry) exactly once.
-func (a *app) requestApproval(ch *chat, r agent.ApprovalRequest) func(status string) {
+func (a *app) requestApproval(ch *chat, r agent.ApprovalRequest) (id string, close func(status, by string)) {
 	ap := store.Approval{ID: store.NewID(), SourceKind: "agent_run", SourceID: ch.run, SessionID: ch.uid,
 		Tool: r.Tool, Summary: summary(r.Summary, 500), Status: "pending", Requested: a.now()}
 	a.write(func(s *store.Store) error { return s.RequestApproval(ap) })
 	a.addInbox("approval", "approval", ap.ID, ch, Tf("%s minta izin · %s", a.runnerOf(ch).Name(), r.Tool), r.Summary)
 	a.logChatEvent(ch, "approval.requested", "approval", ap.ID, Tf("%s minta izin %s: %s", a.runnerOf(ch).Name(), r.Tool, summary(r.Summary, 80)), "")
 	closed := false
-	return func(status string) {
+	return ap.ID, func(status, by string) {
 		if closed {
 			return
 		}
 		closed = true
-		by := ""
-		if status != "expired" {
-			by = a.ops.owner
-		}
 		at := a.now()
-		a.write(func(s *store.Store) error { return s.DecideApproval(ap.ID, status, by, at) })
+		// A phone is no principal: approval_requests.decided_by stays empty,
+		// the event carries mobile:<device_id> (MR-004).
+		decidedBy := by
+		if strings.HasPrefix(by, store.MobileActor) {
+			decidedBy = ""
+		}
+		a.write(func(s *store.Store) error { return s.DecideApproval(ap.ID, status, decidedBy, at) })
 		a.resolveInbox(func(i store.InboxItem) bool { return i.SubjectID == ap.ID })
 		label := map[string]string{"approved": T("diizinkan"), "approved_always": T("diizinkan terus"), "denied": T("ditolak"), "expired": T("kedaluwarsa")}[status]
+		if strings.HasPrefix(by, store.MobileActor) {
+			label += T(" dari HP")
+		}
 		a.logChatEvent(ch, "approval."+status, "approval", ap.ID, r.Tool+" "+label+": "+summary(r.Summary, 80), by)
 	}
 }

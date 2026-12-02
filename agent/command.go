@@ -124,3 +124,9 @@ func newAgentCommandContext(ctx context.Context, bin string, args ...string) *ex
 	configureAgentCommand(cmd)
 	return cmd
 }
+
+// CommandContext starts an agent CLI the way Orqestra's own runs do, for
+// callers outside this package (session sync runs opencode export/import).
+func CommandContext(ctx context.Context, bin string, args ...string) *exec.Cmd {
+	return newAgentCommandContext(ctx, bin, args...)
+}
