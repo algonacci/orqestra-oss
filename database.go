@@ -170,7 +170,11 @@ func (a *app) openStore(st *store.Store, oldArchive string) error {
 	if err := a.restore(h); err != nil {
 		return err
 	}
-	return a.loadOps(st)
+	if err := a.loadOps(st); err != nil {
+		return err
+	}
+	a.loadLinksState(st)
+	return nil
 }
 
 // recordDone reports a failed non-snapshot write (from the writer goroutine).

@@ -70,6 +70,7 @@ type Store struct {
 	// phase belongs to.
 	Org, Workspace, Owner string
 	written               map[string]string // session id -> fingerprint last written
+	remap                 map[string]string // local ID -> ID another device gave it (records.go)
 }
 
 // NewID returns a random UUID v4 string; IDs are global so records keep

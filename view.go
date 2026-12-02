@@ -2,6 +2,7 @@ package main
 
 import (
 	"strings"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/markdown"
@@ -98,6 +99,9 @@ func (a *app) chatRow(c *ui.Context, p *palette, i int, ch *chat) {
 			ui.Row(c).FillWidth().Gap(6).Children(func() {
 				ui.Text(c, strings.ToLower(a.runnerOf(ch).Name())).Font(monoFont).FontSize(10.5).TextColor(p.muted)
 				ui.Text(c, ago(a.now(), ch.updated)).Font(monoFont).FontSize(10.5).TextColor(p.faint)
+				if l, ok := a.heldBy(ch); ok {
+					ui.Text(c, Tf("di %s", l.Device)).Font(monoFont).FontSize(10.5).TextColor(p.warn).SingleLine().MinWidth(0)
+				}
 			})
 		})
 	})
@@ -223,6 +227,9 @@ func (a *app) composer(c *ui.Context, p *palette, compact bool) {
 					status = T("Siap")
 				}
 				tone := p.muted
+				if l, ok := a.heldBy(ch); ok && !ch.busy {
+					status, tone, dot = Tf("Sedang jalan di %s (sampai %s)", l.Device, time.UnixMilli(l.ExpiresMs).Format("15:04")), p.warn, p.warn
+				}
 				a.modelPill(c, p, ch)
 				// The panel is narrow: there the status lives in the Inspector
 				// and the session list, not beside the pill.

@@ -194,17 +194,17 @@ func (s *Store) SaveSessions(snap Sessions) error {
 		// failing the save: another device's entity can arrive after the
 		// session, and an ID merged by sync goes by its new name.
 		for _, pr := range x.Projects {
-			if _, err := tx.Exec(`INSERT OR IGNORE INTO session_projects(session_id, project_id) SELECT ?, id FROM projects WHERE id = ?`, x.ID, pr); err != nil {
+			if _, err := tx.Exec(`INSERT OR IGNORE INTO session_projects(session_id, project_id) SELECT ?, id FROM projects WHERE id = ?`, x.ID, s.Remapped(pr)); err != nil {
 				return err
 			}
 		}
 		for _, e := range x.Entities {
-			if _, err := tx.Exec(`INSERT OR IGNORE INTO session_entities(session_id, entity_id) SELECT ?, id FROM entities WHERE id = ?`, x.ID, e); err != nil {
+			if _, err := tx.Exec(`INSERT OR IGNORE INTO session_entities(session_id, entity_id) SELECT ?, id FROM entities WHERE id = ?`, x.ID, s.Remapped(e)); err != nil {
 				return err
 			}
 		}
 		for _, d := range x.Domains {
-			if _, err := tx.Exec(`INSERT OR IGNORE INTO session_domains(session_id, domain_id) SELECT ?, id FROM domains WHERE id = ?`, x.ID, d); err != nil {
+			if _, err := tx.Exec(`INSERT OR IGNORE INTO session_domains(session_id, domain_id) SELECT ?, id FROM domains WHERE id = ?`, x.ID, s.Remapped(d)); err != nil {
 				return err
 			}
 		}

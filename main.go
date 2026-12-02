@@ -7,6 +7,7 @@ import (
 	"syscall"
 
 	"github.com/algonacci/orqestra-oss/agent"
+	"github.com/algonacci/orqestra-oss/cloudsync"
 	"github.com/algonacci/orqestra-oss/store"
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
@@ -41,12 +42,20 @@ func main() {
 	// The language applies before the first frame: load errors below are
 	// written in it.
 	setLang(loadSettings(settingsPath()).Language)
+	// Sync stays off, with no request to any server, until a server URL is
+	// set and this device signed in (Settings → Sync).
+	a.syncCfg = cloudsync.Load(a.syncConfigDir())
 	dbFile := databasePath()
 	a.dbPath = dbFile
 	if st, err := store.Open(dbFile); err != nil {
 		a.historyError = T("Database tidak dibuka; penyimpanan dinonaktifkan. ") + dbFile + ": " + err.Error()
 	} else {
 		defer st.Close()
+		if !a.syncCfg.Enabled() {
+			if err := st.ForgetSyncState(); err != nil {
+				log.Printf("orqestra: clearing sync state: %v", err)
+			}
+		}
 		if err := a.openStore(st, historyPath()); err != nil {
 			a.historyError = T("Data tidak dimuat; penyimpanan dinonaktifkan. ") + dbFile + ": " + err.Error()
 		} else {
@@ -54,6 +63,18 @@ func main() {
 			defer writer.close()
 			a.saveHistory = writer.submit
 			a.record = func(fn func(*store.Store) error) { writer.do(func() error { return fn(st) }, a.recordDone) }
+			if a.syncCfg.Enabled() {
+				if res, err := mergeProjects(st); err != nil {
+					log.Printf("orqestra: merging duplicate projects: %v", err)
+				} else {
+					if res.Changed {
+						if err := a.loadOps(st); err != nil {
+							log.Printf("orqestra: reloading after merge: %v", err)
+						}
+					}
+					a.applyProjectMerges(res)
+				}
+			}
 		}
 	}
 	path := settingsPath()
@@ -125,6 +146,7 @@ func main() {
 		a.loadModels()    // after the window exists: answers arrive through d.Update
 		a.loadManifests() // boards of the projects, for the sidebar
 		a.loadProfiles()
+		a.loadAccount() // nothing without a server URL and a sign-in
 		mygo.Theme.OnUpdated(func() {
 			dark := mygo.Theme.IsDark()
 			d.Update(func() { a.systemDark = dark })

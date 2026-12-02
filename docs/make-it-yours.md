@@ -37,9 +37,9 @@ a setting.
   `navSections`), a view function, a case in `mainView` (`shell.go`).
 - **Integrations as boards** — anything with a CLI or an HTTP API can feed a
   board: billing, analytics, uptime, queues.
-- **Sync** — this starter is local on purpose. If you need several machines,
-  start with git for project manifests and backups of `orqestra.db`; a sync
-  service is a separate project.
+- **Sync** — off by default. To use several machines or the phone app, run
+  your own sync server and set its URL in Settings → Sync
+  ([sync.md](sync.md)).
 
 ## Keep it healthy
 

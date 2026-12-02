@@ -50,9 +50,10 @@ architecture and the roadmap. Coding agents working on this repo: read
 
 ## Principles
 
-- **Local only.** No backend, no server, no sign-in. Everything lives in one
-  SQLite file on your machine. Move between devices with git (project
-  manifests) and your own backups.
+- **Local first.** Everything lives in one SQLite file on your machine; no
+  account, no server, no request to any server by default. Optional sync
+  between your computers and a phone app go through a server **you** run:
+  see [docs/sync.md](docs/sync.md).
 - **Agents are CLIs you already have.** Orqestra does not reimplement agents
   or hold API keys; it runs the installed CLI headless and renders its stream.
 - **Native.** One Go binary per OS (macOS, Linux, Windows), no webview.
@@ -123,7 +124,8 @@ architecture and the roadmap. Coding agents working on this repo: read
 
 ## Not included (on purpose)
 
-- Sync server, accounts, email sign-in, invites, cross-device session sync
+- A hosted sync service or a default server: sync is self-hosted
+  ([docs/sync.md](docs/sync.md)) and off until you set a server URL
 - `orq login`, `orq whoami`, `orq logout`, `orq sync …`
 - Knowledge capture into a specific notes repo (a candidate for an optional
   "notes folder" setting)

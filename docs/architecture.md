@@ -6,6 +6,7 @@
 |---|---|
 | `agent/` | runners for each agent CLI and the normalized `Event` stream; no UI |
 | `store/` | SQLite (pure Go, `modernc.org/sqlite`): schema migrations, entities, domains, projects, sessions, runs, events, Inbox |
+| `cloudsync/` | client for a self-hosted sync server: email sign-in, chats, agent session files, leases, records, mobile relay; no UI ([sync.md](sync.md)) |
 | `cmd/orq/` | the `orq` CLI on top of `agent/` |
 | `.` (package `main`) | the desktop app: state (`app.go`), views, routing, i18n |
 | `scripts/` | macOS installer, native smoke test |
@@ -63,6 +64,8 @@ agent, folder, model, permissions) with `session_entities` /
 `session_domains` / `session_projects`, `agent_runs` (one per turn),
 `approval_requests`, `inbox_items`, `events` (an append-only journal).
 `tasks` and assignment tables exist for the coming Tasks page.
+`sync_dirty` lists rows changed since the last sync (filled by triggers;
+emptied at start on a device that does not sync).
 
 ## Language
 

@@ -117,8 +117,8 @@ func TestScopedEventsOutliveTheirSession(t *testing.T) {
 	ch.input = "kerjakan"
 	a.send()
 	h.drain(t, ch)
-	done := a.requestApproval(ch, agent.ApprovalRequest{Tool: "Bash", Summary: "npm test"})
-	done("approved")
+	_, done := a.requestApproval(ch, agent.ApprovalRequest{Tool: "Bash", Summary: "npm test"})
+	done("approved", a.ops.owner)
 	a.openChat(0, "/")
 	a.deleteChat(ch.id)
 	a.prefs.Scope = acme

@@ -142,3 +142,58 @@ func (s *Store) saveTask(tx *sql.Tx, t Task, created, updated int64) error {
 	}
 	return nil
 }
+
+// taskBody is a task as a sync record. The owner principal differs per
+// device and travels as "owner".
+type taskBody struct {
+	Title       string   `json:"title"`
+	Description string   `json:"description"`
+	Status      string   `json:"status"`
+	Priority    int      `json:"priority"`
+	Project     string   `json:"project,omitempty"`
+	Client      string   `json:"client,omitempty"`
+	Due         int64    `json:"due_at,omitempty"`
+	Created     int64    `json:"created_at"`
+	Completed   int64    `json:"completed_at,omitempty"`
+	Archived    int64    `json:"archived_at,omitempty"`
+	Assignees   []string `json:"assignees,omitempty"`
+}
+
+func (s *Store) taskBody(id string) (taskBody, error) {
+	var b taskBody
+	var due, completed, archived sql.NullInt64
+	err := s.db.QueryRow(`SELECT title, description, status, priority, coalesce(project_id, ''), coalesce(client_id, ''), due_at, created_at, completed_at, archived_at
+		FROM tasks WHERE id = ?`, id).Scan(&b.Title, &b.Description, &b.Status, &b.Priority, &b.Project, &b.Client, &due, &b.Created, &completed, &archived)
+	if err != nil {
+		return b, err
+	}
+	b.Due, b.Completed, b.Archived = ms0(due), ms0(completed), ms0(archived)
+	as, err := s.ids(`SELECT principal_id FROM task_assignees WHERE task_id = ? AND role = 'assignee' ORDER BY assigned_at, principal_id`, id)
+	if err != nil {
+		return b, err
+	}
+	for _, p := range as {
+		if p == s.Owner {
+			p = "owner"
+		}
+		b.Assignees = append(b.Assignees, p)
+	}
+	return b, nil
+}
+
+// applyTask writes a task record from another device.
+func (s *Store) applyTask(tx *sql.Tx, id string, updated int64, b taskBody, project string) error {
+	t := Task{ID: id, Title: b.Title, Description: b.Description, Status: b.Status, Priority: b.Priority, Project: project, Client: b.Client,
+		Due: fromMs(sql.NullInt64{Int64: b.Due, Valid: b.Due != 0}), Completed: fromMs(sql.NullInt64{Int64: b.Completed, Valid: b.Completed != 0}),
+		Archived: fromMs(sql.NullInt64{Int64: b.Archived, Valid: b.Archived != 0})}
+	if !validStatus(t.Status) || strings.TrimSpace(t.Title) == "" {
+		return nil // a newer build's status, or a broken record: skipped, not fatal
+	}
+	for _, p := range b.Assignees {
+		if p == "owner" {
+			p = s.Owner
+		}
+		t.Assignees = append(t.Assignees, p)
+	}
+	return s.saveTask(tx, t, b.Created, updated)
+}
