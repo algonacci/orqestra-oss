@@ -37,7 +37,7 @@ func init() {
 		"Agent jalan di folder itu dalam mode non-interaktif. Enter kirim, Shift+Enter baris baru.": "The agent runs in that folder in non-interactive mode. Enter sends, Shift+Enter adds a line.",
 		"antre · terkirim setelah giliran ini":                                                      "queued · sent after this turn",
 		"Pesan":                                                                                     "Message",
-		"Tanya atau suruh %s… (⌘V atau seret file untuk melampirkan gambar)": "Ask or tell %s… (⌘V or drop files to attach images)",
+		"Tanya atau suruh %s… (⌘V, seret, atau klip untuk melampirkan file)": "Ask or tell %s… (⌘V, drop, or the clip to attach files)",
 		"Menyimpan chat…":                             "Saving chats…",
 		"Kirim · masuk ke giliran yang sedang jalan":  "Send · goes into the running turn",
 		"Kirim · antre, terkirim setelah giliran ini": "Send · queued, sent after this turn",

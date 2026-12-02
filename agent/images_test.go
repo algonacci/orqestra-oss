@@ -98,21 +98,29 @@ func TestClaudeSendsImageBlocks(t *testing.T) {
 	}
 }
 
-func TestCheckImage(t *testing.T) {
+func TestCheckAttachment(t *testing.T) {
 	dir := t.TempDir()
 	ok := filepath.Join(dir, "a.png")
 	writePNG(t, ok, 2, 2, false)
-	if err := CheckImage(ok); err != nil {
-		t.Fatal(err)
+	if img, err := CheckAttachment(ok); err != nil || !img {
+		t.Fatal(img, err)
 	}
 	txt := filepath.Join(dir, "a.txt")
 	os.WriteFile(txt, []byte("halo"), 0o600)
-	if err := CheckImage(txt); err == nil {
-		t.Fatal("text accepted as image")
+	if img, err := CheckAttachment(txt); err != nil || img {
+		t.Fatal("text not a document", img, err)
 	}
 	big := filepath.Join(dir, "big.png")
 	os.WriteFile(big, make([]byte, MaxImageBytes+1), 0o600)
-	if err := CheckImage(big); err == nil || !strings.Contains(err.Error(), "5 MB") {
+	if _, err := CheckAttachment(big); err == nil || !strings.Contains(err.Error(), "5 MB") {
 		t.Fatalf("big: %v", err)
+	}
+	doc := filepath.Join(dir, "big.pdf")
+	os.WriteFile(doc, make([]byte, MaxDocBytes+1), 0o600)
+	if _, err := CheckAttachment(doc); err == nil || !strings.Contains(err.Error(), "25 MB") {
+		t.Fatalf("big doc: %v", err)
+	}
+	if _, err := CheckAttachment(dir); err == nil {
+		t.Fatal("folder accepted")
 	}
 }

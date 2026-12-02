@@ -133,7 +133,7 @@ func (a *app) bubble(c *ui.Context, p *palette, ch *chat, m *message) {
 			ui.Text(c, m.text).Wrap().Selectable().FontSize(14).LineHeight(1.45).Padding(10, 14).Radius(14).
 				Background(p.raised).Border(1, p.line).TextColor(p.text).MaxWidth(600)
 			if len(m.images) > 0 {
-				imageLines(c, p, c.Services(), m.images)
+				attachmentLines(c, p, c.Services(), m.images)
 			}
 			if m.queued {
 				ui.Text(c, T("antre · terkirim setelah giliran ini")).Font(monoFont).FontSize(10.5).TextColor(p.warn)
@@ -177,7 +177,7 @@ func (a *app) composer(c *ui.Context, p *palette, compact bool) {
 		services := c.Services()
 		frame := ui.Column(c).Grow(1).MaxWidth(780).Padding(10, 12, 8, 12).Gap(6).Radius(14).Background(p.raised).
 			Border(1, p.line)
-		// Image files dropped anywhere on the composer are attached.
+		// Files dropped anywhere on the composer are attached.
 		if files := frame.DroppedFiles(); len(files) > 0 {
 			a.attachFiles(ch, files)
 		}
@@ -190,13 +190,11 @@ func (a *app) composer(c *ui.Context, p *palette, compact bool) {
 				a.permissionPicker(c, p, ch)
 			}
 			c.Key("composer")
-			box := ui.TextAreaBase(c, &ch.input).Label(T("Pesan")).Placeholder(Tf("Tanya atau suruh %s… (⌘V atau seret file untuk melampirkan gambar)", a.runnerOf(ch).Name())).
+			box := ui.TextAreaBase(c, &ch.input).Label(T("Pesan")).Placeholder(Tf("Tanya atau suruh %s… (⌘V, seret, atau klip untuk melampirkan file)", a.runnerOf(ch).Name())).
 				FontSize(14).TextColor(p.text).Lines(1, 10).Padding(4, 2).Bind(&a.primary).
 				Disabled(a.quitting).OnChange(a.persistSoon)
+			box.OnPaste(func(string) bool { return a.pasteAttachment(ch, services) }) // text pastes as usual
 			box.OnTextKey(func(k ui.TextKey) bool {
-				if k.Key == ui.KeyV && k.Mods == ui.Cmd {
-					return a.pasteImage(ch, services) // an image or image files; text pastes as usual
-				}
 				if k.Key != ui.KeyEnter || k.Mods != 0 {
 					return false // Shift+Enter breaks the line
 				}
@@ -236,6 +234,9 @@ func (a *app) composer(c *ui.Context, p *palette, compact bool) {
 					ui.Text(c, line).Font(monoFont).FontSize(11).TextColor(p.faint).SingleLine().MinWidth(0)
 				}
 				ui.Spacer(c)
+				if a.pickFiles != nil {
+					iconButton(c, p, icClip, T("Lampirkan file"), func() { a.pickAttachments(ch) }).Tooltip(T("Lampirkan gambar atau dokumen"))
+				}
 				if ch.busy {
 					tip := T("Kirim · masuk ke giliran yang sedang jalan")
 					if ch.followups == nil {

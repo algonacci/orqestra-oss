@@ -116,6 +116,9 @@ type app struct {
 	// browseFolder shows the native folder dialog from a goroutine; nil in
 	// tests and before the window exists.
 	browseFolder func(start string) (string, bool)
+	// pickFiles shows the native file dialog for attachments, from a
+	// goroutine; nil in tests.
+	pickFiles func() []string
 	// notify shows a desktop notification (notify.go); nil in tests unless a
 	// test records them. windowFocused is kept by the window's focus events.
 	notify        func(notice)

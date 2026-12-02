@@ -27,7 +27,7 @@ type message struct {
 	role   role
 	text   string
 	tool   string
-	images []string // attachment paths sent with a user message
+	images []string // attachment paths (images and documents) sent with a user message
 	// queued: sent while the agent worked and not delivered yet; it goes
 	// out with the next turn (followup.go).
 	queued bool
@@ -75,7 +75,7 @@ type chat struct {
 	entities, domains, projects []string
 	clients                     []string // client IDs
 	task                        string   // the task this session works on, "" none
-	// attach are images waiting to go with the next message (attach.go).
+	// attach are files waiting to go with the next message (attach.go).
 	attach    []string
 	attachErr string
 	// During a Claude turn, follow-ups go to the running process; each
@@ -157,7 +157,7 @@ func (a *app) send() {
 	prompt := strings.TrimSpace(ch.input)
 	images := ch.attach
 	if prompt == "" {
-		prompt = "See the attached image."
+		prompt = "See the attachment."
 	}
 	if ch.busy {
 		a.sendDuring(ch, prompt, images)
@@ -203,7 +203,8 @@ func (a *app) startTurn(ch *chat, prompt string, images []string) {
 		return
 	}
 	a.startRun(ch, prompt)
-	req := agent.Request{Images: images, Prompt: prompt, Dir: dir, SessionID: ch.sessionID, Model: ch.model, ConfigDir: configDir, Permissions: &permissions,
+	agentPrompt, images := splitAttachments(prompt, images)
+	req := agent.Request{Images: images, Prompt: agentPrompt, Dir: dir, SessionID: ch.sessionID, Model: ch.model, ConfigDir: configDir, Permissions: &permissions,
 		System: harnessPrompt}
 	if r.ID() == "claude" {
 		if permissions.ClaudeCommands {

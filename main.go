@@ -100,6 +100,10 @@ func main() {
 			}
 			return paths[0], true
 		}
+		a.pickFiles = func() []string {
+			paths, _ := mygo.Dialog.Open(mygo.OpenDialogOptions{Parent: d.win, Title: T("Lampirkan file"), Multiple: true})
+			return paths
+		}
 		a.windowFocused = true
 		d.win.OnFocus(func() {
 			mygo.ClearNotifications() // what the owner can now see does not wait there

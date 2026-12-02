@@ -29,25 +29,56 @@ func ImageType(path string, b []byte) (string, error) {
 	return "", fmt.Errorf("%s is not a PNG, JPEG, GIF or WebP image", filepath.Base(path))
 }
 
-// CheckImage validates an image file before it is attached.
-func CheckImage(path string) error {
+// ImageExt reports whether path ends in an image extension. Attachments
+// stored by Orqestra always do when they are images (attach.go).
+func ImageExt(path string) bool {
+	_, ok := imageTypes[strings.ToLower(filepath.Ext(path))]
+	return ok
+}
+
+// ExtOf returns the file extension for an image media type.
+func ExtOf(mediaType string) string {
+	for ext, mt := range imageTypes {
+		if mt == mediaType && ext != ".jpeg" {
+			return ext
+		}
+	}
+	return ""
+}
+
+// MaxDocBytes is the largest non-image file attached; documents go to the
+// agent as paths it reads itself.
+const MaxDocBytes = 25 << 20
+
+// CheckAttachment validates a file before it is attached and reports
+// whether it goes to the agent as an image (else as a document path).
+func CheckAttachment(path string) (image bool, err error) {
 	st, err := os.Stat(path)
 	if err != nil {
-		return err
+		return false, err
 	}
 	if st.IsDir() {
-		return fmt.Errorf("%s is a folder", filepath.Base(path))
+		return false, fmt.Errorf("%s is a folder", filepath.Base(path))
 	}
-	if st.Size() > MaxImageBytes {
-		return fmt.Errorf("%s is larger than 5 MB", filepath.Base(path))
+	image = IsImage(path)
+	switch {
+	case image && st.Size() > MaxImageBytes:
+		return false, fmt.Errorf("%s is larger than 5 MB", filepath.Base(path))
+	case !image && st.Size() > MaxDocBytes:
+		return false, fmt.Errorf("%s is larger than 25 MB", filepath.Base(path))
 	}
+	return image, nil
+}
+
+// IsImage reports whether the file's content is a PNG, JPEG, GIF or WebP.
+func IsImage(path string) bool {
 	f, err := os.Open(path)
 	if err != nil {
-		return err
+		return false
 	}
 	defer f.Close()
 	head := make([]byte, 512)
 	n, _ := f.Read(head)
 	_, err = ImageType(path, head[:n])
-	return err
+	return err == nil
 }

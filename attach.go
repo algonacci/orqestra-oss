@@ -11,10 +11,11 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// Images in the composer. A pasted screenshot (⌘V) or a dropped/copied image
-// file is copied into <config>/orqestra/attachments/<session>/, owner-only,
-// so the transcript keeps working after the original is gone, and sent with
-// the next message (agent.Request.Images).
+// Attachments in the composer. A pasted
+// screenshot (⌘V), a dropped, copied or picked file is copied into
+// <config>/orqestra/attachments/<session>/, owner-only, so the transcript
+// keeps working after the original is gone, and sent with the next message:
+// images as agent.Request.Images, other files as paths in the prompt.
 
 func (a *app) attachmentsDir() string {
 	if a.attachRoot != "" {
@@ -27,8 +28,8 @@ func (a *app) attachmentsDir() string {
 	return filepath.Join(dir, "orqestra", "attachments")
 }
 
-// attachFiles checks and copies image files off the UI thread, then adds
-// them to ch's pending attachments.
+// attachFiles checks and copies files off the UI thread, then adds them to
+// ch's pending attachments.
 func (a *app) attachFiles(ch *chat, paths []string) {
 	if len(paths) == 0 || a.closed || a.quitting {
 		return
@@ -38,15 +39,25 @@ func (a *app) attachFiles(ch *chat, paths []string) {
 		var added []string
 		var errs []string
 		for _, p := range paths {
-			if err := agent.CheckImage(p); err != nil {
+			img, err := agent.CheckAttachment(p)
+			if err != nil {
 				errs = append(errs, err.Error())
 				continue
 			}
 			b, err := os.ReadFile(p)
 			if err == nil {
+				name := filepath.Base(p)
+				// The extension tells images from documents later (splitAttachments).
+				if mt, _ := agent.ImageType(p, b); img && !agent.ImageExt(name) {
+					name += agent.ExtOf(mt)
+				} else if !img && agent.ImageExt(name) {
+					name += ".bin"
+				}
 				var dst string
-				dst, err = storeAttachment(root, filepath.Base(p), b)
-				added = append(added, dst)
+				dst, err = storeAttachment(root, name, b)
+				if err == nil {
+					added = append(added, dst)
+				}
 			}
 			if err != nil {
 				errs = append(errs, err.Error())
@@ -102,9 +113,10 @@ func (a *app) attached(ch *chat, added, errs []string) {
 	ch.focus = ch == a.cur()
 }
 
-// pasteImage handles ⌘V in the composer when the clipboard holds an image
-// or image files; it reports false to let text paste as usual.
-func (a *app) pasteImage(ch *chat, services ui.Services) bool {
+// pasteAttachment handles a paste into the composer when the clipboard holds
+// an image or files; it reports false to let text paste as usual. It runs
+// from OnPaste: on macOS ⌘V comes through Edit › Paste, never as a key.
+func (a *app) pasteAttachment(ch *chat, services ui.Services) bool {
 	formats := services.ClipboardFormats()
 	has := func(f transfer.Format) bool {
 		for _, x := range formats {
@@ -129,7 +141,44 @@ func (a *app) pasteImage(ch *chat, services ui.Services) bool {
 	return false
 }
 
-// attachmentRow shows the pending images above the composer.
+// pickAttachments shows the native file dialog off the UI thread.
+func (a *app) pickAttachments(ch *chat) {
+	pick := a.pickFiles
+	if pick == nil {
+		return
+	}
+	go func() {
+		if paths := pick(); len(paths) > 0 {
+			a.host.Update(func() { a.attachFiles(ch, paths) })
+		}
+	}()
+}
+
+// splitAttachments turns a message's attachments into what the agent gets:
+// images as files, documents as paths added to the prompt.
+func splitAttachments(prompt string, paths []string) (string, []string) {
+	var images, docs []string
+	for _, p := range paths {
+		if agent.ImageExt(p) {
+			images = append(images, p)
+		} else {
+			docs = append(docs, p)
+		}
+	}
+	if len(docs) > 0 {
+		prompt += "\n\nAttached documents (read the files with your tools):\n- " + strings.Join(docs, "\n- ")
+	}
+	return prompt, images
+}
+
+func attachmentIcon(path string) *ui.SVG {
+	if agent.ImageExt(path) {
+		return icImage
+	}
+	return icFile
+}
+
+// attachmentRow shows the pending attachments above the composer.
 func (a *app) attachmentRow(c *ui.Context, p *palette, ch *chat) {
 	if len(ch.attach) == 0 && ch.attachErr == "" {
 		return
@@ -139,7 +188,7 @@ func (a *app) attachmentRow(c *ui.Context, p *palette, ch *chat) {
 			c.Key("att:" + path)
 			idx := i
 			ui.Row(c).Gap(4).AlignItems(ui.Center).Padding(3, 4, 3, 8).Radius(6).Background(p.base).Border(1, p.line).Children(func() {
-				ui.Icon(c, icImage).FontSize(12).TextColor(p.accent)
+				ui.Icon(c, attachmentIcon(path)).FontSize(12).TextColor(p.accent)
 				ui.Text(c, filepath.Base(path)).Font(monoFont).FontSize(11).TextColor(p.text).SingleLine().MaxWidth(180)
 				b := iconButton(c, p, icX, T("Lepas lampiran ")+filepath.Base(path), func() {
 					if idx < len(ch.attach) {
@@ -155,13 +204,17 @@ func (a *app) attachmentRow(c *ui.Context, p *palette, ch *chat) {
 	})
 }
 
-// imageLines shows a sent message's images; a click opens one.
-func imageLines(c *ui.Context, p *palette, services ui.Services, images []string) {
+// attachmentLines shows a sent message's attachments; a click opens one.
+func attachmentLines(c *ui.Context, p *palette, services ui.Services, images []string) {
 	ui.Row(c).Gap(6).Children(func() {
 		for _, path := range images {
 			c.Key("img:" + path)
 			url := "file://" + path
-			b := ui.ButtonBase(c).Padding(3, 8).Radius(6).Border(1, p.line).Label(T("Gambar ") + filepath.Base(path))
+			label := T("Gambar ")
+			if !agent.ImageExt(path) {
+				label = T("Dokumen ")
+			}
+			b := ui.ButtonBase(c).Padding(3, 8).Radius(6).Border(1, p.line).Label(label + filepath.Base(path))
 			b.OnClick(func() { services.OpenURL(url) })
 			b.Tooltip(path)
 			if b.Hovered() {
@@ -169,7 +222,7 @@ func imageLines(c *ui.Context, p *palette, services ui.Services, images []string
 			}
 			b.Children(func() {
 				ui.Row(c).Gap(4).AlignItems(ui.Center).Children(func() {
-					ui.Icon(c, icImage).FontSize(12).TextColor(p.accent)
+					ui.Icon(c, attachmentIcon(path)).FontSize(12).TextColor(p.accent)
 					ui.Text(c, filepath.Base(path)).Font(monoFont).FontSize(11).TextColor(p.muted).SingleLine().MaxWidth(200)
 				})
 			})

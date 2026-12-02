@@ -57,7 +57,7 @@ type Request struct {
 	Prompt string
 	// Images are paths of image files sent with the prompt: Claude gets them
 	// as image blocks (only with Approve, the stream-json input), opencode as
-	// --file, pi as @path. The caller checks type and size (CheckImage).
+	// --file, pi as @path. The caller checks type and size (CheckAttachment).
 	Images []string
 	// Followups are messages the owner sends while this turn runs (Claude
 	// only, with Approve). Claude reads them at the next tool boundary or

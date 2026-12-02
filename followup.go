@@ -30,8 +30,9 @@ func (a *app) sendDuring(ch *chat, prompt string, images []string) {
 	m.queued = true
 	if ch.followups != nil {
 		done := make(chan bool, 1)
+		text, imgs := splitAttachments(prompt, images)
 		select {
-		case ch.followups <- agent.Followup{Text: prompt, Images: images, Delivered: done}:
+		case ch.followups <- agent.Followup{Text: text, Images: imgs, Delivered: done}:
 			m.queued = false // optimistic; endFollowups requeues what did not arrive
 			ch.sentDuring = append(ch.sentDuring, sentFollowup{msg: m, delivered: done})
 		default:
