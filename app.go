@@ -9,6 +9,7 @@ import (
 	"github.com/algonacci/orqestra-oss/agent"
 	"github.com/algonacci/orqestra-oss/store"
 	"github.com/egoist/mygo/ui"
+	cmdui "github.com/egoist/mygo/ui/command"
 	"github.com/egoist/mygo/ui/markdown"
 )
 
@@ -36,12 +37,13 @@ type app struct {
 	saveSettings func(settings)
 	applyTheme   func(source string)
 
-	palette     bool // the command palette is open
+	palette     cmdui.State // the command palette
+	asking      confirmation
 	help        bool
-	query       string
-	selected    int
 	primary     ui.Handle // the composer: where the keyboard goes back to
 	dialogShown bool
+	// fullScreen enters or leaves full screen; main sets it.
+	fullScreen func()
 	// confirmQuit shows "Agent masih bekerja"; allowClose lets the window's
 	// OnClose through once nothing needs asking.
 	confirmQuit bool
@@ -222,7 +224,7 @@ func (a *app) requestQuit() {
 		a.quit()
 		return
 	}
-	a.palette, a.help, a.confirmQuit = false, false, true
+	a.palette.Open, a.help, a.confirmQuit = false, false, true
 }
 
 // terminate is the SIGTERM path: quit without asking, also when the

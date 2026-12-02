@@ -345,7 +345,7 @@ func (a *app) saveSnapshot(closeAfter bool) {
 				a.historyError = T("Chat belum tersimpan: ") + err.Error()
 				a.quitting = false
 				if closeAfter {
-					a.palette, a.help, a.confirmQuit, a.quitFailed = false, false, false, true
+					a.palette.Open, a.help, a.confirmQuit, a.quitFailed = false, false, false, true
 				}
 				return
 			}

@@ -59,7 +59,7 @@ func init() {
 		"SEDANG JALAN":            "RUNNING",
 		"SESI":                    "SESSIONS",
 		"Belum ada sesi untuk ":   "No sessions yet for ",
-		"Hubungkan sesi ke entitas ini lewat Inspector (⌘I).": "Link a session to this entity in the Inspector (⌘I).",
+		"Hubungkan sesi ke entitas ini lewat Inspector (%s).": "Link a session to this entity in the Inspector (%s).",
 
 		// status bar
 		"Coba simpan lagi":        "Try saving again",

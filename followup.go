@@ -93,11 +93,13 @@ func (a *app) queueBar(c *ui.Context, p *palette, ch *chat) {
 		ui.Text(c, Tf("%s antre belum terkirim", pluralPesan(n))).FontSize(12).TextColor(p.warn).Grow(1)
 		linkButton(c, p, T("Kirim antrean"), func() { a.sendQueue(ch) })
 		linkButton(c, p, T("Buang"), func() {
-			for _, m := range ch.queuedMessages() {
-				m.queued = false
-				m.text += " (dibatalkan)"
-			}
-			a.persist()
+			a.ask(T("Buang pesan yang antre?"), Tf("%s tidak akan dikirim ke agent.", pluralPesan(n)), T("Buang"), func() {
+				for _, m := range ch.queuedMessages() {
+					m.queued = false
+					m.text += " (dibatalkan)"
+				}
+				a.persist()
+			})
 		})
 	})
 }

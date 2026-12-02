@@ -8,6 +8,15 @@ import (
 // Design: "quiet console". Neutral graphite (dark) or paper (light) surfaces,
 // hairline borders, one brass accent, small monospace labels for metadata.
 // Every color the views use comes from a palette, never a literal.
+// Shared structure tokens (go-mygo-starter/specification/
+// ui-baseline-requirements.md, UI-008); colors stay Orqestra's own.
+const (
+	radius         = 8
+	dialogRadius   = 12
+	dialogPad      = 20
+	iconButtonSize = 28
+)
+
 type palette struct {
 	base     ui.Color // window and timeline
 	side     ui.Color // sidebar and title bar

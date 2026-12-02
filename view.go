@@ -190,7 +190,7 @@ func (a *app) composer(c *ui.Context, p *palette, compact bool) {
 				a.permissionPicker(c, p, ch)
 			}
 			c.Key("composer")
-			box := ui.TextAreaBase(c, &ch.input).Label(T("Pesan")).Placeholder(Tf("Tanya atau suruh %s… (⌘V, seret, atau klip untuk melampirkan file)", a.runnerOf(ch).Name())).
+			box := ui.TextAreaBase(c, &ch.input).Label(T("Pesan")).Placeholder(Tf("Tanya atau suruh %s… (%s, seret, atau klip untuk melampirkan file)", a.runnerOf(ch).Name(), shortcutHint("V"))).
 				FontSize(14).TextColor(p.text).Lines(1, 10).Padding(4, 2).Bind(&a.primary).
 				Disabled(a.quitting).OnChange(a.persistSoon)
 			box.OnPaste(func(string) bool { return a.pasteAttachment(ch, services) }) // text pastes as usual
@@ -276,7 +276,7 @@ func ghostButton(c *ui.Context, p *palette, label string, action func()) ui.Elem
 }
 
 func iconButton(c *ui.Context, p *palette, ic *ui.SVG, label string, action func()) ui.Element {
-	b := ui.ButtonBase(c).Size(30, 30).Radius(8).Center().Label(label)
+	b := ui.ButtonBase(c).Size(iconButtonSize, iconButtonSize).Radius(radius).Center().Label(label)
 	b.OnClick(action)
 	if b.Hovered() {
 		b.Background(p.hover)

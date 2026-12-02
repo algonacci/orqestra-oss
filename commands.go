@@ -3,71 +3,86 @@ package main
 import (
 	"fmt"
 	"runtime"
-	"strings"
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
+	cmdui "github.com/egoist/mygo/ui/command"
 )
 
-// One action catalog drives shortcuts, menus, help and palette availability.
-// Keep domain commands here instead of making independent UI-only handlers.
+// One action catalog drives shortcuts, the native menu, the shortcut list
+// and the palette (UI-004). Keep domain commands here instead of making
+// independent UI-only handlers.
 type command struct {
 	id, label, keyName string
 	key                ui.Key
 	mods               ui.Modifiers
 	enabled            bool
 	run                func()
+	// detail marks a palette-only item (a project, chat or page): its kind,
+	// shown beside the name; such items stay out of the menu and help.
+	detail string
 }
 
+// keys names the Primary+key shortcuts by the menu's accelerator suffix.
+var keys = map[string]ui.Key{
+	"0": ui.Key0, "1": ui.Key1, "2": ui.Key2, "3": ui.Key3, "B": ui.KeyB, "F": ui.KeyF, "I": ui.KeyI,
+	"J": ui.KeyJ, "K": ui.KeyK, "N": ui.KeyN, "O": ui.KeyO, "V": ui.KeyV, "W": ui.KeyW,
+	".": ui.KeyPeriod, ",": ui.KeyComma, "/": ui.KeySlash, "[": ui.KeyBracketLeft, "]": ui.KeyBracketRight,
+	"Enter": ui.KeyEnter,
+}
+
+// shortcutHint names Primary+key as the OS does: "⌘K" on a Mac, "Ctrl+K"
+// elsewhere (UI-013).
 func shortcutHint(key string) string {
-	if key == "" {
+	k, ok := keys[key]
+	if !ok {
 		return ""
 	}
-	if runtime.GOOS == "darwin" {
-		return "⌘" + key
-	}
-	return "Ctrl+" + key
+	return ui.ShortcutText(ui.Cmd, k)
 }
 
 func (a *app) commands() []command {
 	open := !a.closed
 	inSession := a.route.view == viewSessions || a.panelTab == tabAgent
+	fsMods, fsKey := fullScreenKey()
 	cmds := []command{
-		{"send", T("Kirim pesan"), "Enter", ui.KeyEnter, ui.Cmd, a.canSend(), a.send},
-		{"stop", T("Hentikan agent"), ".", ui.KeyPeriod, ui.Cmd, open && a.cur().busy, a.stop},
-		{"new", T("Sesi agent baru"), "N", ui.KeyN, ui.Cmd, open, a.newSession},
-		{"folder", T("Pilih folder kerja"), "O", ui.KeyO, ui.Cmd, open && inSession && a.route.view == viewSessions && !a.cur().busy, a.toggleFolders},
-		{"go:quick", T("Buka ") + T("Quick Launch"), "0", ui.Key0, ui.Cmd, open, func() { a.navigate(route{view: viewQuick}) }},
-		{"go:command", T("Buka ") + T("Command Center"), "1", ui.Key1, ui.Cmd, open, func() { a.navigate(route{view: viewCommand}) }},
-		{"go:inbox", T("Buka Inbox"), "2", ui.Key2, ui.Cmd, open, func() { a.navigate(route{view: viewInbox}) }},
-		{"go:sessions", T("Buka Sesi agent"), "3", ui.Key3, ui.Cmd, open, a.freshSession},
-		{"back", T("Kembali"), "[", ui.KeyBracketLeft, ui.Cmd, open && len(a.back) > 0, a.goBack},
-		{"forward", T("Maju"), "]", ui.KeyBracketRight, ui.Cmd, open && len(a.forward) > 0, a.goForward},
-		{"sidebar", T("Tampilkan/sembunyikan navigasi"), "B", ui.KeyB, ui.Cmd, open, a.toggleSidebar},
-		{"panel", T("Tampilkan/sembunyikan panel konteks"), "I", ui.KeyI, ui.Cmd, open, a.togglePanel},
-		{"agent", T("Tanya agent di panel"), "", 0, 0, open && a.route.view != viewSessions, a.askAgent},
-		{"theme", T("Ganti tema (sistem/terang/gelap)"), "J", ui.KeyJ, ui.Cmd, open, a.cycleTheme},
-		{"notify", notifyLabel(a.prefs), "", 0, 0, open, a.toggleNotifications},
+		{"send", T("Kirim pesan"), "Enter", ui.KeyEnter, ui.Cmd, a.canSend(), a.send, ""},
+		{"stop", T("Hentikan agent"), ".", ui.KeyPeriod, ui.Cmd, open && a.cur().busy, a.stop, ""},
+		{"new", T("Sesi agent baru"), "N", ui.KeyN, ui.Cmd, open, a.newSession, ""},
+		{"folder", T("Pilih folder kerja"), "O", ui.KeyO, ui.Cmd, open && inSession && a.route.view == viewSessions && !a.cur().busy, a.toggleFolders, ""},
+		{"go:quick", T("Buka ") + T("Quick Launch"), "0", ui.Key0, ui.Cmd, open, func() { a.navigate(route{view: viewQuick}) }, ""},
+		{"go:command", T("Buka ") + T("Command Center"), "1", ui.Key1, ui.Cmd, open, func() { a.navigate(route{view: viewCommand}) }, ""},
+		{"go:inbox", T("Buka Inbox"), "2", ui.Key2, ui.Cmd, open, func() { a.navigate(route{view: viewInbox}) }, ""},
+		{"go:sessions", T("Buka Sesi agent"), "3", ui.Key3, ui.Cmd, open, a.freshSession, ""},
+		{"back", T("Kembali"), "[", ui.KeyBracketLeft, ui.Cmd, open && len(a.back) > 0, a.goBack, ""},
+		{"forward", T("Maju"), "]", ui.KeyBracketRight, ui.Cmd, open && len(a.forward) > 0, a.goForward, ""},
+		{"sidebar", T("Tampilkan/sembunyikan navigasi"), "B", ui.KeyB, ui.Cmd, open, a.toggleSidebar, ""},
+		{"panel", T("Tampilkan/sembunyikan panel konteks"), "I", ui.KeyI, ui.Cmd, open, a.togglePanel, ""},
+		{"agent", T("Tanya agent di panel"), "", 0, 0, open && a.route.view != viewSessions, a.askAgent, ""},
+		{"theme", T("Ganti tema (sistem/terang/gelap)"), "J", ui.KeyJ, ui.Cmd, open, a.cycleTheme, ""},
+		{"notify", notifyLabel(a.prefs), "", 0, 0, open, a.toggleNotifications, ""},
 		// No shortcut: Cmd+Backspace already deletes a line in the composer.
-		{"delete", T("Hapus sesi ini…"), "", 0, 0, open && a.route.view == viewSessions && !a.cur().busy && !a.cur().empty(), func() { a.askDelete(a.cur().id) }},
-		{"help", T("Pintasan keyboard"), "/", ui.KeySlash, ui.Cmd, open, func() { a.help = true }},
-		{"close", T("Tutup jendela"), "W", ui.KeyW, ui.Cmd, open, a.requestQuit},
+		{"delete", T("Hapus sesi ini…"), "", 0, 0, open && a.route.view == viewSessions && !a.cur().busy && !a.cur().empty(), func() { a.askDelete(a.cur().id) }, ""},
+		{"settings", T("Buka ") + T("Pengaturan"), ",", ui.KeyComma, ui.Cmd, open, func() { a.navigate(route{view: viewSettings}) }, ""},
+		{"fullscreen", T("Masuk/keluar layar penuh"), "", fsKey, fsMods, open, a.toggleFullScreen, ""},
+		{"help", T("Pintasan keyboard"), "/", ui.KeySlash, ui.Cmd, open, func() { a.help = true }, ""},
+		{"close", T("Tutup jendela"), "W", ui.KeyW, ui.Cmd, open, a.requestQuit, ""},
 	}
 	for _, pr := range a.ops.projects {
 		if !pr.Archived.IsZero() {
 			continue
 		}
 		id := pr.ID
-		cmds = append(cmds, command{id: "project:" + id, label: T("Buka project ") + pr.Name, enabled: open,
+		cmds = append(cmds, command{id: "project:" + id, label: pr.Name, detail: T("Project"), enabled: open,
 			run: func() { a.navigate(route{view: viewProject, id: id}) }})
 		if pr.ContextDir != "" {
-			cmds = append(cmds, command{id: "support:" + id, label: T("Chat support ") + pr.Name, enabled: open,
+			cmds = append(cmds, command{id: "support:" + id, label: pr.Name, detail: T("Chat support"), enabled: open,
 				run: func() { a.openProjectChat(id, false) }})
 		}
 	}
 	for _, e := range a.entityChats() {
 		id := e.ID
-		cmds = append(cmds, command{id: "chat:" + id, label: entityChatLabel(e), enabled: open, run: func() { a.openEntityChat(id) }})
+		cmds = append(cmds, command{id: "chat:" + id, label: entityChatLabel(e), detail: T("Chat"), enabled: open, run: func() { a.openEntityChat(id) }})
 	}
 	// Every page is reachable from the palette by name.
 	for _, sec := range a.navSections() {
@@ -76,7 +91,7 @@ func (a *app) commands() []command {
 				continue // already above, with its shortcut
 			}
 			r := it.r
-			cmds = append(cmds, command{id: fmt.Sprintf("go:%d:%s", r.view, r.id), label: T("Buka ") + it.label,
+			cmds = append(cmds, command{id: fmt.Sprintf("go:%d:%s", r.view, r.id), label: it.label, detail: T("Halaman"),
 				enabled: open, run: func() { a.navigate(r) }})
 		}
 	}
@@ -96,7 +111,7 @@ func (a *app) newSession() {
 
 // modal reports whether a dialog is open: commands wait until it closes.
 func (a *app) modal() bool {
-	return a.palette || a.help || a.confirmQuit || a.quitFailed || a.deleting
+	return a.palette.Open || a.help || a.asking.open || a.confirmQuit || a.quitFailed || a.deleting
 }
 
 func (a *app) execute(id string) {
@@ -115,85 +130,79 @@ func (a *app) openCommands() {
 	if a.closed || a.modal() {
 		return
 	}
-	a.query, a.selected, a.palette = "", 0, true
+	a.palette.Open = true
 }
 
-func (a *app) matchingCommands() []command {
-	var result []command
-	for _, cmd := range a.commands() {
-		if cmd.enabled && strings.Contains(strings.ToLower(cmd.label), strings.ToLower(strings.TrimSpace(a.query))) {
-			result = append(result, cmd)
-		}
+// fullScreenKey is the native role's key: Ctrl+Cmd+F on a Mac, F11 elsewhere.
+func fullScreenKey() (ui.Modifiers, ui.Key) {
+	if runtime.GOOS == "darwin" {
+		return ui.Ctrl | ui.Cmd, ui.KeyF
 	}
-	return result
+	return 0, ui.KeyF11
+}
+
+func (a *app) toggleFullScreen() {
+	if a.fullScreen != nil {
+		a.fullScreen()
+	}
 }
 
 func (a *app) shortcuts(c *ui.Context) {
 	c.OnShortcut(ui.Cmd, ui.KeyK, a.openCommands)
 	for _, cmd := range a.commands() {
-		if cmd.keyName != "" {
-			c.OnShortcut(cmd.mods, cmd.key, func() { a.execute(cmd.id) })
+		// On macOS the View menu's role has the full screen key. Elsewhere
+		// the view takes F11 before the role would.
+		if cmd.key == 0 || cmd.id == "fullscreen" && runtime.GOOS == "darwin" {
+			continue
 		}
+		c.OnShortcut(cmd.mods, cmd.key, func() { a.execute(cmd.id) })
 	}
+}
+
+// confirmation is a pending question before something is lost (ask).
+type confirmation struct {
+	open                   bool
+	title, message, action string
+	run                    func()
+}
+
+// ask confirms a destructive action before run (UI-005).
+func (a *app) ask(title, message, action string, run func()) {
+	a.asking = confirmation{open: true, title: title, message: message, action: action, run: run}
+}
+
+func confirmed(c *ui.Context, open *bool, title, message, action string) bool {
+	return ui.AlertDialogWith(c, open, title, message,
+		ui.AlertButton{Label: T("Batal")}, ui.AlertButton{Label: action, Destructive: true}) == 1
 }
 
 func (a *app) dialogPanel(c *ui.Context, backdrop, panel ui.Element, width float32) {
 	p := a.pal()
-	backdrop.Background(ui.RGBA(0, 0, 0, 0.45))
+	shade := float32(0.32)
+	if a.dark() {
+		shade = 0.5
+	}
+	backdrop.Background(ui.RGBA(0, 0, 0, shade))
 	w, _ := c.Size()
-	panel.Width(min(width, w-32)).Padding(16).Gap(10).Radius(12).Background(p.raised).Border(1, p.line)
+	panel.Width(min(width, w-32)).Padding(dialogPad).Gap(12).Radius(dialogRadius).Background(p.raised).Border(1, p.line)
 }
 
 func (a *app) commandDialogs(c *ui.Context) {
 	p := a.pal()
-	ui.DialogBase(c, &a.palette, func(backdrop, panel ui.Element) {
-		a.dialogPanel(c, backdrop, panel, 520)
-		input := ui.TextInputBase(c, &a.query).Label(T("Cari perintah")).Placeholder(T("Cari perintah…")).
-			FillWidth().Height(36).Padding(0, 10).Radius(8).Background(p.base).Border(1, p.line).AutoFocus()
-		if input.Changed() {
-			a.selected = 0
+	a.palette.Label, a.palette.Placeholder, a.palette.EmptyText = T("Cari perintah"), T("Cari perintah…"), T("Tidak ada perintah yang cocok")
+	var items []cmdui.Item
+	for _, cmd := range a.commands() {
+		keywords := ""
+		if cmd.detail != "" {
+			keywords = T("Buka ") + cmd.detail // "buka finance" still finds the page
 		}
-		matches := a.matchingCommands()
-		a.selected = min(a.selected, max(0, len(matches)-1))
-		choose := func(id string) { a.palette = false; a.execute(id) }
-		input.OnTextKey(func(k ui.TextKey) bool {
-			if k.Mods != 0 {
-				return false
-			}
-			switch k.Key {
-			case ui.KeyDown:
-				a.selected = min(a.selected+1, max(0, len(matches)-1))
-			case ui.KeyUp:
-				a.selected = max(0, a.selected-1)
-			case ui.KeyEnter:
-				if len(matches) > 0 {
-					choose(matches[a.selected].id)
-				}
-			default:
-				return false
-			}
-			return true
-		})
-		for i, cmd := range matches {
-			c.Key(cmd.id)
-			row := ui.ButtonBase(c).FillWidth().Height(34).Padding(0, 10).Radius(8).Label(cmd.label)
-			row.OnClick(func() { choose(cmd.id) })
-			if i == a.selected || row.Hovered() {
-				row.Background(p.soft)
-			}
-			row.Children(func() {
-				ui.Row(c).FillWidth().AlignItems(ui.Center).Children(func() {
-					ui.Text(c, cmd.label).FontSize(13).TextColor(p.text)
-					ui.Spacer(c)
-					ui.Text(c, shortcutHint(cmd.keyName)).Font(monoFont).FontSize(11).TextColor(p.faint)
-				})
-			})
-		}
-		if len(matches) == 0 {
-			ui.Text(c, T("Tidak ada perintah yang cocok")).FontSize(13).TextColor(p.muted)
-		}
-		ui.Text(c, T("↑↓ pilih · Enter jalankan · Esc tutup")).Font(monoFont).FontSize(11).TextColor(p.faint)
-	})
+		items = append(items, cmdui.Item{ID: cmd.id, Title: cmd.label, Detail: cmd.detail, Keywords: keywords,
+			Shortcut: cmdui.Shortcut{Mods: cmd.mods, Key: cmd.key}, Disabled: !cmd.enabled})
+	}
+	if id, ok := cmdui.Palette(c, &a.palette, items); ok {
+		a.dialogShown = true // the command decides where the keyboard goes
+		a.execute(id)
+	}
 	ui.DialogBase(c, &a.help, func(backdrop, panel ui.Element) {
 		a.dialogPanel(c, backdrop, panel, 460)
 		ui.Text(c, T("Pintasan keyboard")).FontWeight(700).TextColor(p.text)
@@ -207,34 +216,31 @@ func (a *app) commandDialogs(c *ui.Context) {
 		row(shortcutHint("K"), T("Perintah"))
 		row("Enter", T("Kirim (Shift+Enter baris baru)"))
 		for _, cmd := range a.commands() {
-			if cmd.keyName != "" {
-				row(shortcutHint(cmd.keyName), cmd.label)
+			if cmd.key != 0 && cmd.detail == "" {
+				row(ui.ShortcutText(cmd.mods, cmd.key), cmd.label)
 			}
 		}
 		row("Tab / Shift+Tab", T("Pindah fokus"))
 		row("Esc", T("Tutup dialog"))
 		primaryButton(c, p, T("Tutup"), func() { a.help = false }).AutoFocus()
 	})
-	ui.DialogBase(c, &a.confirmQuit, func(backdrop, panel ui.Element) {
-		a.dialogPanel(c, backdrop, panel, 420)
-		ui.Text(c, T("Agent masih bekerja")).FontWeight(700).TextColor(p.text)
-		ui.Text(c, T("Keluar akan menghentikannya.")).FontSize(13).TextColor(p.muted)
-		ui.Row(c).Gap(8).Justify(ui.End).FillWidth().Children(func() {
-			ghostButton(c, p, T("Batal"), func() { a.confirmQuit = false }).AutoFocus()
-			primaryButton(c, p, T("Hentikan dan keluar"), a.quit)
-		})
-	})
-	ui.DialogBase(c, &a.quitFailed, func(backdrop, panel ui.Element) {
-		a.dialogPanel(c, backdrop, panel, 440)
-		ui.Text(c, T("Chat belum tersimpan")).FontWeight(700).TextColor(p.text)
-		ui.Text(c, a.historyError).FontSize(13).TextColor(p.muted).Wrap().Selectable()
-		ui.Text(c, T("Keluar sekarang membuang perubahan sejak penyimpanan terakhir.")).FontSize(13).TextColor(p.muted).Wrap()
-		ui.Row(c).Gap(8).Justify(ui.End).FillWidth().Children(func() {
-			ghostButton(c, p, T("Coba lagi"), a.retryQuit).AutoFocus()
-			primaryButton(c, p, T("Keluar tanpa menyimpan"), a.quitWithoutSaving)
-		})
-	})
-	a.deleteDialog(c, p)
+	// Confirmations (UI-005): Cancel first, with the focus and Enter; the
+	// action in the danger color.
+	if confirmed(c, &a.confirmQuit, T("Agent masih bekerja"), T("Keluar akan menghentikannya."), T("Hentikan dan keluar")) {
+		a.quit()
+	}
+	switch ui.AlertDialogWith(c, &a.quitFailed, T("Chat belum tersimpan"),
+		a.historyError+"\n\n"+T("Keluar sekarang membuang perubahan sejak penyimpanan terakhir."),
+		ui.AlertButton{Label: T("Coba lagi")}, ui.AlertButton{Label: T("Keluar tanpa menyimpan"), Destructive: true}) {
+	case 0:
+		a.retryQuit()
+	case 1:
+		a.quitWithoutSaving()
+	}
+	if confirmed(c, &a.asking.open, a.asking.title, a.asking.message, a.asking.action) && a.asking.run != nil {
+		a.asking.run()
+	}
+	a.deleteDialog(c)
 	// Closing any dialog (Escape, Batal) gives the keyboard back to the composer.
 	if a.dialogShown && !a.modal() {
 		a.primary.Focus()
@@ -242,23 +248,53 @@ func (a *app) commandDialogs(c *ui.Context) {
 	a.dialogShown = a.modal()
 }
 
-func (a *app) menu() *mygo.Menu {
-	items := []*mygo.MenuItem{{Label: T("Perintah…"), Accelerator: "CmdOrCtrl+K", Click: func(*mygo.MenuItem, *mygo.Window) { a.host.Update(a.openCommands) }}}
-	for _, cmd := range a.commands() {
-		if strings.Count(cmd.id, ":") > 1 {
-			continue // per-page navigation lives in the palette, not the menu
-		}
-		accel := ""
+// menu is installed on every OS (UI-011). Its items go through execute, so
+// a dialog holds them as it holds shortcuts (NAV-003, NAV-004).
+func (a *app) menu() *mygo.Menu { return mygo.NewMenu(a.menuItems()) }
+
+func (a *app) menuItems() []*mygo.MenuItem {
+	all := a.commands()
+	item := func(cmd command) *mygo.MenuItem {
+		m := &mygo.MenuItem{Label: cmd.label, Click: func(*mygo.MenuItem, *mygo.Window) { a.host.Update(func() { a.execute(cmd.id) }) }}
 		if cmd.keyName != "" {
-			accel = "CmdOrCtrl+" + cmd.keyName
+			m.Accelerator = "CmdOrCtrl+" + cmd.keyName
 		}
-		items = append(items, &mygo.MenuItem{Label: cmd.label, Accelerator: accel,
-			Click: func(*mygo.MenuItem, *mygo.Window) { a.host.Update(func() { a.execute(cmd.id) }) }})
+		return m
 	}
-	return mygo.NewMenu([]*mygo.MenuItem{
-		{Role: mygo.RoleAppMenu}, {Label: T("Aksi"), Submenu: items},
-		{Role: mygo.RoleEditMenu}, {Role: mygo.RoleViewMenu}, {Role: mygo.RoleWindowMenu},
-	})
+	pick := func(ids ...string) []*mygo.MenuItem {
+		var out []*mygo.MenuItem
+		for _, id := range ids {
+			for _, cmd := range all {
+				if cmd.id == id {
+					out = append(out, item(cmd))
+				}
+			}
+		}
+		return out
+	}
+	placed := map[string]bool{}
+	for _, id := range []string{"new", "folder", "settings", "close", "sidebar", "panel", "fullscreen", "help"} {
+		placed[id] = true
+	}
+	var actions []*mygo.MenuItem
+	for _, cmd := range all {
+		if cmd.detail == "" && !placed[cmd.id] {
+			actions = append(actions, item(cmd))
+		}
+	}
+	commands := &mygo.MenuItem{Label: T("Perintah…"), Accelerator: "CmdOrCtrl+K",
+		Click: func(*mygo.MenuItem, *mygo.Window) { a.host.Update(a.openCommands) }}
+	view := append([]*mygo.MenuItem{commands}, pick("sidebar", "panel")...)
+	view = append(view, &mygo.MenuItem{Role: mygo.RoleToggleFullScreen})
+	return []*mygo.MenuItem{
+		{Role: mygo.RoleAppMenu},
+		{Label: T("Berkas"), Submenu: pick("new", "folder", "settings", "close")},
+		{Role: mygo.RoleEditMenu},
+		{Label: T("Aksi"), Submenu: actions},
+		{Label: T("Tampilan"), Submenu: view},
+		{Role: mygo.RoleWindowMenu},
+		{Label: T("Bantuan"), Submenu: pick("help")},
+	}
 }
 
 func notifyLabel(s settings) string {

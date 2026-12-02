@@ -373,7 +373,7 @@ func (a *app) sessionGroups(c *ui.Context, p *palette) {
 	group(N("SEDANG JALAN"), running)
 	group(N("SESI"), rest)
 	if name, ok := a.scopeEntity(); ok && len(asking)+len(running)+len(rest) == 0 {
-		empty(c, p, T("Belum ada sesi untuk ")+name, T("Hubungkan sesi ke entitas ini lewat Inspector (⌘I)."))
+		empty(c, p, T("Belum ada sesi untuk ")+name, Tf("Hubungkan sesi ke entitas ini lewat Inspector (%s).", shortcutHint("I")))
 	}
 }
 

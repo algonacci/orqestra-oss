@@ -139,6 +139,7 @@ func main() {
 			}
 		})
 		d.win.OnClosed(a.shutdown)
+		a.fullScreen = d.win.ToggleFullScreen
 		// MyGo quits on SIGTERM like Cmd+Q, which asks while an agent works;
 		// the system cannot answer, so the signal also marks the quit as one
 		// that stops the agents without asking.

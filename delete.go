@@ -75,21 +75,15 @@ func (a *app) pruneTombstones() {
 	}
 }
 
-func (a *app) deleteDialog(c *ui.Context, p *palette) {
-	ui.DialogBase(c, &a.deleting, func(backdrop, panel ui.Element) {
-		a.dialogPanel(c, backdrop, panel, 440)
-		title := T("chat ini")
-		for _, ch := range a.chats {
-			if ch.id == a.deleteID && ch.title != "" {
-				title = "“" + summary(ch.title, 40) + "”"
-			}
+func (a *app) deleteDialog(c *ui.Context) {
+	title := T("chat ini")
+	for _, ch := range a.chats {
+		if ch.id == a.deleteID && ch.title != "" {
+			title = "“" + summary(ch.title, 40) + "”"
 		}
-		ui.Text(c, Tf("Hapus %s?", title)).FontWeight(700).TextColor(p.text).Wrap()
-		note := T("Transcript-nya hilang dari Orqestra.")
-		ui.Text(c, note+T(" Sesi agent di device ini tidak disentuh.")).FontSize(13).TextColor(p.muted).Wrap()
-		ui.Row(c).Gap(8).Justify(ui.End).FillWidth().Children(func() {
-			ghostButton(c, p, T("Batal"), func() { a.deleting = false }).AutoFocus()
-			primaryButton(c, p, T("Hapus"), func() { a.deleteChat(a.deleteID) })
-		})
-	})
+	}
+	note := T("Transcript-nya hilang dari Orqestra.")
+	if confirmed(c, &a.deleting, Tf("Hapus %s?", title), note+T(" Sesi agent di device ini tidak disentuh."), T("Hapus")) {
+		a.deleteChat(a.deleteID)
+	}
 }
