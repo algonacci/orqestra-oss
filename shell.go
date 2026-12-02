@@ -121,7 +121,7 @@ func (a *app) mainView(c *ui.Context, p *palette) {
 // breadcrumb, entity scope, search, Inbox and the context panel toggle.
 func (a *app) titleBar(c *ui.Context, p *palette) {
 	bar := c.TitleBar()
-	ui.Row(c).Height(max(bar.Height, 46)).FillWidth().Padding(0, bar.Right+10, 0, bar.Left+10).Gap(6).
+	ui.Row(c).Height(max(bar.Height, headerHeight)).Shrink(0).FillWidth().Padding(0, headerSide(bar.Right), 0, headerSide(bar.Left)).Gap(6).
 		AlignItems(ui.Center).Background(p.side).BorderWidth(0, 0, 1, 0).BorderColor(p.line).DragWindow().Children(func() {
 		iconButton(c, p, icSidebar, T("Navigasi"), a.toggleSidebar).Tooltip(T("Navigasi") + " · " + shortcutHint("B"))
 		back := iconButton(c, p, icBack, T("Kembali"), a.goBack).Tooltip(T("Kembali") + " · " + shortcutHint("["))

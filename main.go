@@ -82,15 +82,16 @@ func main() {
 	mygo.App.WhenReady(func() {
 		a.systemDark = mygo.Theme.IsDark()
 		d.win = mygo.NewWindow(mygo.WindowOptions{
-			Title:          "Orqestra",
-			TitleBarStyle:  mygo.TitleBarHidden,
-			TitleBarHeight: 46,
-			Width:          1360,
-			Height:         860,
-			MinWidth:       560,
-			MinHeight:      380,
-			StateKey:       "main",
-			Content:        ui.View(a.view),
+			Title:                "Orqestra",
+			TitleBarStyle:        mygo.TitleBarHidden,
+			TitleBarHeight:       headerHeight,
+			TrafficLightPosition: trafficLights,
+			Width:                1360,
+			Height:               860,
+			MinWidth:             560,
+			MinHeight:            380,
+			StateKey:             "main",
+			Content:              ui.View(a.view),
 		})
 		a.browseFolder = func(start string) (string, bool) {
 			paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{Parent: d.win, Title: T("Folder kerja"),
