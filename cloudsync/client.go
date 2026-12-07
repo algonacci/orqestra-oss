@@ -82,6 +82,9 @@ func New(cfg Config) *Client {
 
 func (c *Client) Device() string { return c.cfg.Device }
 
+// Config is the setup this client was made with: its URL, name and account.
+func (c *Client) Config() Config { return c.cfg }
+
 var (
 	ErrStale    = errors.New("server has a newer copy")
 	ErrNotFound = errors.New("not found")

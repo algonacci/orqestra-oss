@@ -122,12 +122,14 @@ type app struct {
 	relay      relayLoop  // relay.go: requests from the phone
 	// Account (account.go): who this device is signed in as, the sign-in in
 	// progress, and the sync config folder ("" = cloudsync.ConfigDir()).
-	account      *cloudsync.Account
-	authChecking bool
-	accountErr   string
-	login        loginState
-	syncDir      string
-	held         map[string]cloudsync.Lease // chats another device is running a turn in
+	account        *cloudsync.Account
+	authChecking   bool
+	accountRefresh bool // asking the server for the account again
+	accountErr     string
+	login          loginState
+	pair           pairState // QR pairing, pair.go
+	syncDir        string
+	held           map[string]cloudsync.Lease // chats another device is running a turn in
 	// mergedProjects is each merged duplicate project to the one it went
 	// into (project_merge.go).
 	mergedProjects map[string]string

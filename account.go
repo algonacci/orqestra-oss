@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"net"
 	"net/url"
 	"os"
 	"strings"
@@ -15,15 +16,19 @@ import (
 
 // Signing in to a self-hosted sync server (Settings → Sync, docs/sync.md).
 // There is no default server: until the owner types a server URL and signs
-// in, Orqestra makes no request to any server. Signing in emails a link;
-// the app polls until the link is clicked, and the token it then receives
-// is this device's own (sync-token, 0600).
+// in, Orqestra makes no request to any server. A server with no users yet
+// takes the first device as its owner, with no email at all; any other
+// server emails a link, the app polls until the link is clicked, and the
+// token it then receives is this device's own (sync-token, 0600).
 
 const loginPollEvery = 3 * time.Second
 
 type loginState struct {
 	url     string // the server URL being typed
 	email   string
+	setup   string                  // the server's SETUP_CODE, only when it asks for one
+	status  *cloudsync.ServerStatus // what the server at statusURL said about its owner
+	statusU string
 	req     *cloudsync.LoginRequest
 	err     string
 	busy    bool
@@ -57,15 +62,54 @@ func deviceName(cfg cloudsync.Config) string {
 	return b.String()
 }
 
-// syncURL checks a typed server URL: http(s) with a host, without a
-// trailing slash.
-func syncURL(s string) (string, bool) {
+// syncURL checks a typed server URL: https anywhere, plain http only on the
+// owner's own network (localhost, a private or CGNAT/Tailscale IPv4, or a
+// .local / .ts.net name), where there is no certificate to have. It returns
+// the URL without a trailing slash, or the message to show instead.
+func syncURL(s string) (string, string) {
 	s = strings.TrimRight(strings.TrimSpace(s), "/")
 	u, err := url.Parse(s)
 	if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" {
-		return "", false
+		return "", T("Isi URL server sinkron (https://…) dulu.")
 	}
-	return s, true
+	if u.Scheme == "http" && !localHost(u.Hostname()) {
+		return "", T("Server di luar jaringan Anda harus https://. http:// hanya untuk localhost, IP privat, atau nama .local.")
+	}
+	return s, ""
+}
+
+// localHost reports whether hostname is one the app treats as the owner's own
+// network: localhost, loopback, a private or CGNAT/Tailscale IPv4, or a name
+// ending in .local or .ts.net. The server makes the same call before it lets a
+// device claim it without a setup code.
+func localHost(hostname string) bool {
+	h := strings.ToLower(strings.TrimSuffix(strings.Trim(hostname, "[]"), "."))
+	if h == "" {
+		return false
+	}
+	if h == "localhost" || h == "127.0.0.1" || h == "::1" {
+		return true
+	}
+	if strings.HasSuffix(h, ".local") || strings.HasSuffix(h, ".ts.net") {
+		return true
+	}
+	ip := net.ParseIP(h)
+	if ip == nil {
+		return false
+	}
+	if v4 := ip.To4(); v4 != nil {
+		switch {
+		case v4[0] == 10: // 10/8
+			return true
+		case v4[0] == 172 && v4[1] >= 16 && v4[1] <= 31: // 172.16/12
+			return true
+		case v4[0] == 192 && v4[1] == 168: // 192.168/16
+			return true
+		case v4[0] == 100 && v4[1] >= 64 && v4[1] <= 127: // 100.64/10, CGNAT and Tailscale
+			return true
+		}
+	}
+	return false
 }
 
 // loadAccount asks the server who this device is signed in as, and starts
@@ -104,15 +148,127 @@ func (a *app) loadAccount() {
 	}()
 }
 
+// refreshAccount asks the server who this device is signed in as again and
+// replaces the list: a phone that paired, or one just revoked, shows up (or
+// goes) without waiting for the next sign-in.
+func (a *app) refreshAccount() {
+	cfg := a.syncCfg
+	if a.accountRefresh || !cfg.Enabled() || cfg.Email == "" || cfg.Token == "" {
+		return
+	}
+	a.accountRefresh = true
+	client := cloudsync.New(cfg)
+	go func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		defer cancel()
+		acc, err := client.Me(ctx)
+		a.host.Update(func() {
+			a.accountRefresh = false
+			if a.closed || a.syncCfg != cfg {
+				return
+			}
+			if err != nil {
+				a.accountErr = T("akun: ") + err.Error()
+				return
+			}
+			a.account, a.accountErr = &acc, ""
+		})
+	}()
+}
+
+// connect is the one button under the server URL: ask the server whether it
+// has an owner yet, then either claim it (no email needed) or fall back to
+// the email sign-in. The URL is kept as soon as the server answers.
+func (a *app) connect() {
+	l := &a.login
+	if l.busy || a.account != nil {
+		return
+	}
+	base, bad := syncURL(l.url)
+	if bad != "" {
+		l.err = bad
+		return
+	}
+	if l.status != nil && l.statusU == base {
+		if l.status.Claimed {
+			a.startLogin()
+			return
+		}
+		a.claim(base)
+		return
+	}
+	dir, cfg := a.syncConfigDir(), cloudsync.Config{URL: base, Device: deviceName(a.syncCfg)}
+	l.busy, l.err = true, ""
+	go func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		defer cancel()
+		st, err := cloudsync.Status(ctx, base)
+		if err == nil {
+			err = cloudsync.Save(dir, cfg)
+		}
+		a.host.Update(func() {
+			l.busy = false
+			if err != nil {
+				l.err = err.Error()
+				return
+			}
+			a.syncCfg = cfg
+			l.status, l.statusU = &st, base
+			a.connect() // claim at once, or show the email form
+		})
+	}()
+}
+
+// claim makes this device the owner of a server that has no users yet. The
+// token is saved exactly like the one the email sign-in receives.
+func (a *app) claim(base string) {
+	l := &a.login
+	if l.busy || l.status == nil || l.statusU != base || l.status.Claimed {
+		return
+	}
+	code := strings.TrimSpace(l.setup)
+	if l.status.SetupCodeRequired && code == "" {
+		l.err = T("Isi kode setup server dulu.")
+		return
+	}
+	dir, cfg := a.syncConfigDir(), cloudsync.Config{URL: base, Device: deviceName(a.syncCfg)}
+	l.busy, l.err = true, ""
+	go func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		defer cancel()
+		token, acc, err := cloudsync.Claim(ctx, base, cfg.Device, code)
+		signed := cfg
+		var saveErr error
+		if err == nil {
+			signed.Email, signed.Token = acc.User.Email, token
+			saveErr = cloudsync.Save(dir, signed)
+		}
+		a.host.Update(func() {
+			l.busy = false
+			switch {
+			case errors.Is(err, cloudsync.ErrAlreadyClaimed):
+				// Another device got there first: only the email sign-in is left.
+				l.status, l.err = &cloudsync.ServerStatus{Claimed: true}, ""
+			case err != nil:
+				l.err = err.Error()
+			case saveErr != nil:
+				l.err = T("token tidak bisa disimpan: ") + saveErr.Error()
+			default:
+				a.signedIn(signed, acc)
+			}
+		})
+	}()
+}
+
 func (a *app) startLogin() {
 	l := &a.login
 	email := strings.TrimSpace(l.email)
 	if l.busy || a.account != nil {
 		return
 	}
-	base, ok := syncURL(l.url)
-	if !ok {
-		l.err = T("Isi URL server sinkron (https://…) dulu.")
+	base, bad := syncURL(l.url)
+	if bad != "" {
+		l.err = bad
 		return
 	}
 	if email == "" {
@@ -222,6 +378,7 @@ func (a *app) signOut() {
 			email := a.account.User.Email
 			a.syncCfg.Token, a.syncCfg.Email = "", ""
 			a.account, a.accountErr, a.sync, a.syncStatus, a.syncWarn, a.held = nil, "", nil, "", false, nil
+			a.pair = pairState{} // the QR belonged to that account
 			a.syncGen++
 			a.syncSince = 0
 			a.write(func(s *store.Store) error { return s.ForgetSyncState() })
@@ -247,6 +404,7 @@ func (a *app) syncCard(c *ui.Context, p *palette) {
 			ui.Row(c).Gap(8).Children(func() {
 				ghostButton(c, p, T("Keluar dari device ini"), a.signOut)
 			})
+			a.pairCard(c, p)
 		} else {
 			l := &a.login
 			switch {
@@ -261,27 +419,56 @@ func (a *app) syncCard(c *ui.Context, p *palette) {
 			default:
 				ui.Text(c, T("Sinkron mati sampai URL server diisi: sebelum itu Orqestra tidak menghubungi server mana pun. Server-nya Anda jalankan sendiri (docs/sync.md). Setelah masuk, chat, data kerja, dan izin dari aplikasi HP ikut ke device lain.")).
 					FontSize(12.5).TextColor(p.muted).Wrap()
-				field := func(value *string, label, placeholder string, width float32) {
+				field := func(value *string, label, placeholder string, width float32, submit func()) {
 					in := ui.TextInputBase(c, value).Label(label).Placeholder(placeholder).Width(width).Height(32).
 						Padding(0, 10).Radius(8).Background(p.base).Border(1, p.line).FontSize(13).TextColor(p.text)
 					in.OnTextKey(func(k ui.TextKey) bool {
 						if k.Key == ui.KeyEnter && k.Mods == 0 {
 							*value = k.Text()
-							a.startLogin()
+							submit()
 							return true
 						}
 						return false
 					})
 				}
-				field(&l.url, T("URL server"), "https://sync.example.com", 360)
-				ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
-					field(&l.email, "Email", T("nama@domain"), 280)
-					label := T("Kirim link masuk")
-					if l.busy {
-						label = T("Mengirim…")
+				field(&l.url, T("URL server"), "https://sync.example.com", 360, a.connect)
+				switch {
+				case l.status == nil:
+					ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
+						label := T("Hubungkan")
+						if l.busy {
+							label = T("Menghubungi…")
+						}
+						primaryButton(c, p, label, a.connect)
+					})
+				case !l.status.Claimed:
+					if l.status.SetupCodeRequired {
+						field(&l.setup, T("Kode setup"), T("kode dari server"), 200, a.connect)
 					}
-					primaryButton(c, p, label, a.startLogin)
-				})
+					ui.Text(c, T("Server ini belum punya pemilik. Device ini akan menjadi pemiliknya, tanpa email.")).
+						FontSize(12.5).TextColor(p.text).Wrap()
+					ui.Row(c).Gap(8).Children(func() {
+						label := T("Jadikan device ini pemilik")
+						if l.busy {
+							label = T("Mengambil alih…")
+						}
+						primaryButton(c, p, label, a.connect)
+						ghostButton(c, p, T("Ganti server"), func() {
+							l.status, l.statusU, l.setup, l.err = nil, "", "", ""
+						})
+					})
+				default:
+					ui.Text(c, T("Server ini sudah punya pemilik. Masuk dengan email yang diundang.")).
+						FontSize(12.5).TextColor(p.text).Wrap()
+					ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
+						field(&l.email, "Email", T("nama@domain"), 280, a.startLogin)
+						label := T("Kirim link masuk")
+						if l.busy {
+							label = T("Mengirim…")
+						}
+						primaryButton(c, p, label, a.startLogin)
+					})
+				}
 				property(c, p, T("DEVICE INI"), cfg.Device)
 			}
 			if l.err != "" {
