@@ -31,6 +31,8 @@ func (f *fakeAuth) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	switch r.URL.Path {
+	case "/auth/status":
+		json.NewEncoder(w).Encode(map[string]any{"claimed": true, "setup_code_required": false})
 	case "/auth/start":
 		json.NewEncoder(w).Encode(map[string]any{"request_id": "r1", "poll_token": "p1",
 			"expires_ms": time.Now().Add(15 * time.Minute).UnixMilli()})
@@ -44,6 +46,11 @@ func (f *fakeAuth) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			"user":       map[string]string{"id": "u1", "email": "owner@example.invalid"},
 			"workspaces": []map[string]string{{"id": "w1", "name": "Operations", "role": "owner"}},
 			"devices":    []map[string]any{{"id": "d1", "name": "desktop", "last_seen_ms": time.Now().UnixMilli()}}})
+	case "/v1/pair":
+		json.NewEncoder(w).Encode(map[string]any{"request_id": "preq-1", "poll_token": "ppoll",
+			"expires_ms": time.Now().Add(cloudsync.PairingMaxLife).UnixMilli()})
+	case "/v1/pair/preq-1":
+		json.NewEncoder(w).Encode(map[string]string{"status": "pending"})
 	case "/v1/chats":
 		json.NewEncoder(w).Encode(map[string]any{"chats": []any{}, "leases": []any{}, "now": 1})
 	case "/v1/logout":
@@ -51,6 +58,83 @@ func (f *fakeAuth) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		io.WriteString(w, `{}`)
 	default:
 		http.NotFound(w, r)
+	}
+}
+
+// syncURL: https anywhere, plain http only on the owner's own network, so a
+// typed URL never sends a token in the clear over the internet.
+func TestSyncURLNeedsHTTPSOffTheLAN(t *testing.T) {
+	ok := []string{
+		"https://sync.example.com",
+		"https://sync.example.com/",
+		"https://192.168.1.5:8787",
+		"http://localhost:8787",
+		"http://127.0.0.1:8787/",
+		"http://10.1.2.3",
+		"http://172.16.0.1",
+		"http://172.31.255.254",
+		"http://192.168.1.5:8787",
+		"http://100.64.0.1:8787", // CGNAT, and Tailscale's own range
+		"http://100.127.255.254",
+		"http://desktop.local:8787",
+		"http://box.tailnet.ts.net",
+	}
+	for _, in := range ok {
+		got, msg := syncURL(in)
+		if msg != "" || got != strings.TrimRight(in, "/") {
+			t.Fatalf("%q: got %q, %q", in, got, msg)
+		}
+	}
+	// Everything else must be https: a public name or IP over http would send
+	// the device token in the clear.
+	bad := []string{
+		"http://sync.example.com",
+		"http://orqestra-sync.someone.workers.dev",
+		"http://8.8.8.8",
+		"http://172.15.0.1",
+		"http://172.32.0.1",
+		"http://100.63.0.1",
+		"http://100.128.0.1",
+		"http://11.0.0.1",
+		"http://192.169.0.1",
+		"http://example.local.evil.com",
+		"http://ts.net.example.com",
+	}
+	for _, in := range bad {
+		got, msg := syncURL(in)
+		if got != "" || msg != T("Server di luar jaringan Anda harus https://. http:// hanya untuk localhost, IP privat, atau nama .local.") {
+			t.Fatalf("%q: got %q, %q", in, got, msg)
+		}
+	}
+	// A URL that is not one at all keeps the old message.
+	for _, in := range []string{"", "sync.example.com", "ftp://x"} {
+		if _, msg := syncURL(in); msg != T("Isi URL server sinkron (https://…) dulu.") {
+			t.Fatalf("%q: %q", in, msg)
+		}
+	}
+}
+
+// The same rule in the panel: a public http URL is refused before any request,
+// with a message the owner can act on.
+func TestSyncPanelRefusesPlainHTTPOffTheLAN(t *testing.T) {
+	var hits atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { hits.Add(1) }))
+	defer srv.Close()
+	a, _ := newTestApp(fakeRunner{})
+	a.syncDir = t.TempDir()
+	a.route = route{view: viewSettings}
+	a.login.url = "http://sync.example.com"
+	a.connect()
+	if a.login.err != T("Server di luar jaringan Anda harus https://. http:// hanya untuk localhost, IP privat, atau nama .local.") {
+		t.Fatalf("err %q", a.login.err)
+	}
+	if hits.Load() != 0 {
+		t.Fatal("a plain http URL reached the network")
+	}
+	tt := ui.NewTester(a.view, 1440, 900)
+	tt.Frame()
+	if !tt.HasText("Server di luar jaringan Anda harus https://. http:// hanya untuk localhost, IP privat, atau nama .local.") {
+		t.Fatalf("no error shown: %v", tt.Texts())
 	}
 }
 
@@ -116,11 +200,18 @@ func TestSignInWithServerURL(t *testing.T) {
 	a.syncCfg = cloudsync.Config{Device: "desktop"}
 	a.route = route{view: viewSettings}
 	tt := ui.NewTester(a.view, 1440, 900)
-	if !tt.HasText("Kirim link masuk") || !tt.HasText("desktop") {
+	if !tt.HasText("Hubungkan") || !tt.HasText("desktop") {
 		t.Fatalf("no sign-in form: %v", tt.Texts())
 	}
+	// Only the server URL is typed: the app asks who owns the server first,
+	// and this one has an owner, so the email form follows.
 	a.login.url, a.login.email = srv.URL+"/", "owner@example.invalid"
-	a.startLogin()
+	a.connect()
+	h.next(t) // the /auth/status answer, claimed: the email form is next
+	tt.Frame()
+	if !tt.HasText("Email") || !tt.HasText("Server ini sudah punya pemilik. Masuk dengan email yang diundang.") {
+		t.Fatalf("no email form: %v", tt.Texts())
+	}
 	h.next(t) // start answered, first poll sent
 	h.next(t) // pending
 	if a.login.req == nil || a.account != nil {
@@ -156,7 +247,9 @@ func TestSignInWithServerURL(t *testing.T) {
 	}
 
 	a.signOut()
-	h.next(t)
+	for i := 0; i < 20 && a.account != nil; i++ {
+		h.next(t) // sign-out, and any pairing update still in flight
+	}
 	if a.account != nil || a.sync != nil || cloudsync.Load(a.syncDir).Enabled() {
 		t.Fatal("still signed in after sign-out")
 	}

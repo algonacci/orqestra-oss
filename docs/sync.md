@@ -32,10 +32,21 @@ emails in a dev outbox (`/dev/outbox`) instead of sending them.
 
 1. Settings → Sync.
 2. **Server URL**: your Worker's URL, e.g. `https://sync.example.com`
-   (`http://localhost:8787` works for a local `wrangler dev`).
-3. **Email**: the address the server lets in (`OWNER_EMAIL`).
-4. **Send sign-in link**, then click the link in the email. Orqestra signs
-   in by itself once the link is clicked; there is no code to copy.
+   (`http://localhost:8787` works for a local `wrangler dev`). Plain `http://`
+   is accepted only for localhost, a private or Tailscale/CGNAT IP, or a
+   `.local` name; anything else must be `https://`, since the device token
+   would otherwise cross the internet in the clear.
+3. **Connect**. The first computer to reach a brand-new server becomes its
+   owner, and needs nothing else: no email, no account. Orqestra asks
+   `GET /auth/status`, claims the server with `POST /auth/claim`, and keeps
+   the device token it gets back. If the server sets `SETUP_CODE`, type that
+   code first; the server refuses a claim without it. A server reached on a
+   public host and set up without `SETUP_CODE` refuses the claim outright:
+   set the secret on the server, then type the code here.
+4. On a server that already has an owner, **Email**: the address the server
+   lets in (`OWNER_EMAIL`, or an address invited from `/web/users`), then
+   **Send sign-in link**, and click the link in the email. Orqestra signs in
+   by itself once the link is clicked; there is no code to copy.
 
 The device's name on the server is this computer's short host name (letters,
 digits, `-`, `_`, `.`), or `device` if it has none. It is saved with the URL in
@@ -47,6 +58,29 @@ in to choose another name. The device's own token is kept next to it in
 
 **Sign out of this device** revokes the token on the server and turns sync
 off. Local data stays; signing in again sends it all again.
+
+### Pair a phone with a QR code
+
+Settings → Sync has a **Pair phone (QR)** button; the code appears only after
+you click it. It asks the server for a pairing request, shows it as a QR with
+a countdown (two minutes), and polls the server every two seconds:
+
+1. In the phone app, tap **Scan QR** and scan the code.
+2. The desktop says which device wants in, with a six-character check code,
+   and offers **Allow** or **Deny**. The phone shows the same code: compare the
+   two before you allow. The code is derived from the phone's own secret, so a
+   code photographed off the QR screen tells you nothing about who is asking.
+3. A code nobody scans renews itself twice (about six minutes), then the panel
+   closes and the button says **Show QR again**. **Hide QR** closes it at once.
+4. After you allow, the panel closes and the device list picks up the phone.
+
+The QR holds no long-lived secret, only a poll token that dies with the
+request; the phone gets its own device token through the usual sign-in poll.
+The same panel lists the other devices signed in to your account, with
+**Revoke** for each.
+
+The phone app can also sign in by hand with the server URL and email, as
+before.
 
 ## What syncs
 
@@ -73,8 +107,9 @@ their tasks and session links move to the kept project.
 ## The phone app
 
 Install [`orqestra-mobile-oss`](https://github.com/algonacci/orqestra-mobile-oss)
-and sign in with the same server URL and email. The phone runs no agent; it
-talks to your desktops through the server:
+and sign in with the same server URL and email, or by scanning the QR code
+from a signed-in desktop (**Pair phone (QR)** above). The phone runs no agent;
+it talks to your desktops through the server:
 
 - **Approvals.** When an agent on a signed-in desktop asks for permission,
   the request also appears on the phone. Allow or deny there (allow once,
