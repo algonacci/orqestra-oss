@@ -10,6 +10,8 @@ import (
 
 // settings are the small preferences that survive a restart.
 type settings struct {
+	Folders          []string `json:"folders,omitempty"`
+	FoldersCollapsed []string `json:"folders_collapsed,omitempty"`
 	// Language is the interface language: "en" (default) or "id" (i18n.go).
 	Language    string `json:"language,omitempty"`
 	Theme       string `json:"theme"` // "system", "light", "dark" or a namedThemes id

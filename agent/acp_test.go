@@ -88,6 +88,12 @@ func fakeACPAgent(scenario string) {
 			case "empty":
 				send(map[string]any{"id": id, "result": map[string]any{"stopReason": "end_turn"}})
 				continue
+			case "titled":
+				chunk("All set.")
+				send(map[string]any{"id": id, "result": map[string]any{"stopReason": "end_turn"}})
+				time.Sleep(50 * time.Millisecond)
+				update(map[string]any{"sessionUpdate": "session_info_update", "title": "  Rapikan absensi  "})
+				continue
 			case "extension", "ask", "plan": // blocking requests: unknown, Cursor's question, Cursor's plan
 				method, params := "vendor/blocking_thing", map[string]any{}
 				switch scenario {
@@ -428,5 +434,15 @@ func TestACPProbeModels(t *testing.T) {
 	}
 	if again, _ := a.Models(context.Background()); len(again) != 2 {
 		t.Fatalf("not remembered: %v", again)
+	}
+}
+
+func TestACPSessionTitleBeforeDone(t *testing.T) {
+	runner := fakeACP(t, "titled")
+	runner.Titles = true
+	events, _ := runACP(t, runner, context.Background(), Request{Prompt: "check attendance"})
+	if len(events) < 2 || events[len(events)-2].Kind != Title ||
+		events[len(events)-2].Text != "Rapikan absensi" || events[len(events)-1].Kind != Done {
+		t.Fatalf("expected background title before terminal event, got %+v", events)
 	}
 }

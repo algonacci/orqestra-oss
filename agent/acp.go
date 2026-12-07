@@ -51,7 +51,8 @@ type ACP struct {
 	ModelFlag string
 	// Login is how the owner signs in when the agent reports it is not
 	// authenticated, shown in the error.
-	Login string
+	Login  string
+	Titles bool
 }
 
 func (a ACP) ID() string   { return a.IDv }
@@ -98,7 +99,7 @@ var (
 	// Codex speaks ACP through the adapter @agentclientprotocol/codex-acp
 	// (it replaced @zed-industries/codex-acp; it bundles Codex and uses the
 	// ChatGPT login in ~/.codex; CODEX_PATH runs another Codex binary).
-	Codex = ACP{IDv: "codex", NameV: "Codex", Bin: "codex-acp", Login: "run `codex login` in a terminal"}
+	Codex = ACP{IDv: "codex", NameV: "Codex", Bin: "codex-acp", Login: "run `codex login` in a terminal", Titles: true}
 )
 
 const acpProtocolVersion = 1
@@ -110,9 +111,9 @@ func (a ACP) Run(ctx context.Context, req Request, emit func(Event)) {
 		return
 	}
 	defer t.close()
-	t.approve = req.Approve
-	t.ask = req.Ask
-	t.emit = emit
+	t.mu.Lock()
+	t.approve, t.ask, t.emit = req.Approve, req.Ask, emit
+	t.mu.Unlock()
 	e := t.turn(ctx, req)
 	if e.Kind == Error && ctx.Err() != nil {
 		e = Event{Kind: Error, Text: "stopped"}
@@ -131,7 +132,24 @@ func (a ACP) Run(ctx context.Context, req Request, emit func(Event)) {
 		acpModels.Store(t.a.IDv, append([]Model(nil), t.models...))
 	}
 	t.mu.Unlock()
+	if a.Titles && req.SessionID == "" && e.Kind == Done {
+		t.awaitTitle(ctx)
+	}
+	t.mu.Lock()
+	t.emit = nil
+	t.mu.Unlock()
 	emit(e)
+}
+
+func (t *acpConn) awaitTitle(ctx context.Context) {
+	timer := time.NewTimer(3 * time.Second)
+	defer timer.Stop()
+	select {
+	case <-t.titleReady:
+	case <-t.readDone:
+	case <-ctx.Done():
+	case <-timer.C:
+	}
 }
 
 // acpConn is one running ACP agent.
@@ -177,6 +195,9 @@ type acpConn struct {
 	listed, cfgValues map[string]bool
 	tools             map[string]*acpTool
 	output            bool // the turn produced text or a tool call
+	titleReady        chan struct{}
+	readDone          chan struct{}
+	titled            bool
 	usage             Usage
 }
 
@@ -208,7 +229,7 @@ func (a ACP) start(ctx context.Context, dir, model string) (*acpConn, error) {
 	cmd := newAgentCommand(a.Binary(), args...)
 	cmd.WaitDelay = 3 * time.Second
 	cmd.Dir = dir
-	t := &acpConn{a: a, cmd: cmd, waiting: map[int]chan acpMsg{}, tools: map[string]*acpTool{}, ctx: ctx}
+	t := &acpConn{a: a, cmd: cmd, waiting: map[int]chan acpMsg{}, tools: map[string]*acpTool{}, ctx: ctx, titleReady: make(chan struct{}), readDone: make(chan struct{})}
 	cmd.Stderr = &t.stderr
 	in, err := cmd.StdinPipe()
 	if err != nil {
@@ -295,6 +316,7 @@ func (t *acpConn) deadErr() error {
 
 // read dispatches every line from the agent until its stdout ends.
 func (t *acpConn) read(r interface{ Read([]byte) (int, error) }) {
+	defer close(t.readDone)
 	sc := bufio.NewScanner(r)
 	sc.Buffer(make([]byte, 64<<10), maxLine)
 	for sc.Scan() {
@@ -389,7 +411,11 @@ func (t *acpConn) request(m acpMsg) {
 	if approve != nil {
 		ans = approve(t.ctx, ApprovalRequest{Tool: name, Summary: acpSummary(tc.Title, tc.RawInput), Input: tc.RawInput})
 	} else {
-		t.emit(Event{Kind: Denied, Tool: name, Text: acpSummary(tc.Title, tc.RawInput)})
+		t.mu.Lock()
+		if t.emit != nil {
+			t.emit(Event{Kind: Denied, Tool: name, Text: acpSummary(tc.Title, tc.RawInput)})
+		}
+		t.mu.Unlock()
 	}
 	want := []string{"reject_once", "reject_always"}
 	switch {
@@ -454,6 +480,14 @@ func (t *acpConn) notify(m acpMsg) {
 		}
 	case "tool_call", "tool_call_update":
 		t.tool(u)
+	case "session_info_update":
+		if title := strings.TrimSpace(u.Title); title != "" {
+			t.emit(Event{Kind: Title, Text: title})
+			if !t.titled {
+				t.titled = true
+				close(t.titleReady)
+			}
+		}
 	}
 }
 

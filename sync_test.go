@@ -347,3 +347,26 @@ func TestFirstPullBackfillsOldChats(t *testing.T) {
 	}
 	t.Fatalf("old chat not on the second device: %d chats", len(tablet.chats))
 }
+
+func TestDeleteAllSkipsRunningAndNewSessions(t *testing.T) {
+	a, _ := newTestApp(fakeRunner{name: "claude"})
+	idle := a.cur()
+	idle.add(roleUser, "completed work", "")
+	a.openChat(0, idle.dir)
+	startedWhileConfirming := a.cur()
+	startedWhileConfirming.add(roleUser, "work ready to start", "")
+	a.deleteIDs = a.idleSessionIDs()
+
+	startedWhileConfirming.busy = true
+	a.openChat(0, idle.dir)
+	newChat := a.cur()
+	newChat.add(roleUser, "new session", "")
+	a.deleteConfirmedChats()
+
+	if len(a.chats) != 2 || a.cur() != newChat || a.chats[1] != startedWhileConfirming {
+		t.Fatalf("bulk delete did not preserve active work and new sessions: %+v", a.chats)
+	}
+	if _, ok := a.deleted[idle.uid]; !ok || len(a.deleted) != 1 {
+		t.Fatalf("unexpected tombstones: %+v", a.deleted)
+	}
+}

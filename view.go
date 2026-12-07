@@ -29,6 +29,8 @@ func (a *app) sessionHeader(c *ui.Context, p *palette) {
 	ui.Row(c).FillWidth().Height(44).Padding(0, 14).Gap(10).AlignItems(ui.Center).BorderWidth(0, 0, 1, 0).BorderColor(p.line).Children(func() {
 		a.folderPicker(c, p)
 		ui.Spacer(c)
+		linkButton(c, p, T("Agent"), func() { a.navigate(route{view: viewAgents}) })
+		linkButton(c, p, T("Run"), func() { a.navigate(route{view: viewRuns}) })
 		session := T("sesi baru")
 		if ch.sessionID != "" {
 			session = short(ch.sessionID)
@@ -149,9 +151,9 @@ func (a *app) bubble(c *ui.Context, p *palette, ch *chat, m *message) {
 			// Stream while this message is the one deltas append to; View once
 			// it is complete, in the same place, so its parse carries on.
 			if ch.busy && ch.streaming == m {
-				markdown.Stream(c, m.text, a.markdown()).FillWidth()
+				markdown.Stream(c, m.text, a.chatMarkdown()).FillWidth()
 			} else {
-				markdown.View(c, m.text, a.markdown()).FillWidth()
+				markdown.View(c, m.text, a.chatMarkdown()).FillWidth()
 			}
 		})
 	case roleTool:
@@ -166,9 +168,14 @@ func (a *app) bubble(c *ui.Context, p *palette, ch *chat, m *message) {
 			ui.Text(c, m.text).FontSize(12.5).TextColor(p.warn).Wrap()
 		})
 	case roleError:
-		ui.Row(c).Gap(8).Padding(8, 12).Radius(8).Border(1, p.danger).Children(func() {
-			ui.Icon(c, icAlert).FontSize(13).TextColor(p.danger)
-			ui.Text(c, m.text).FontSize(12.5).TextColor(p.danger).Wrap().Selectable().Grow(1).MinWidth(0)
+		ui.Column(c).FillWidth().Gap(6).Children(func() {
+			ui.Row(c).FillWidth().Gap(8).Padding(8, 12).Radius(8).Border(1, p.danger).Children(func() {
+				ui.Icon(c, icAlert).FontSize(13).TextColor(p.danger)
+				ui.Text(c, m.text).FontSize(12.5).TextColor(p.danger).Wrap().Selectable().Grow(1).MinWidth(0)
+			})
+			if a.limitError(ch, m) {
+				a.handoffRow(c, p, ch)
+			}
 		})
 	}
 }
@@ -177,7 +184,7 @@ func (a *app) bubble(c *ui.Context, p *palette, ch *chat, m *message) {
 // the permission picker and usage, which stay in the full Sessions view.
 func (a *app) composer(c *ui.Context, p *palette, compact bool) {
 	ch := a.cur()
-	ui.Row(c).FillWidth().Justify(ui.Center).Padding(4, pad(compact, 24, 10), pad(compact, 16, 10), pad(compact, 24, 10)).Children(func() {
+	ui.Row(c).FillWidth().Justify(ui.Center).BorderWidth(1, 0, 0, 0).BorderColor(p.line).Padding(pad(compact, 10, 6), pad(compact, 24, 10), pad(compact, 16, 10), pad(compact, 24, 10)).Children(func() {
 		services := c.Services()
 		frame := ui.Column(c).Grow(1).MaxWidth(780).Padding(10, 12, 8, 12).Gap(6).Radius(14).Background(p.raised).
 			Border(1, p.line)
@@ -190,15 +197,19 @@ func (a *app) composer(c *ui.Context, p *palette, compact bool) {
 			a.askCard(c, p, ch)
 			a.attachmentRow(c, p, ch)
 			a.queueBar(c, p, ch)
+			a.suggestList(c, p, ch)
 			if !compact {
 				a.permissionPicker(c, p, ch)
 			}
 			c.Key("composer")
 			box := ui.TextAreaBase(c, &ch.input).Label(T("Pesan")).Placeholder(Tf("Tanya atau suruh %s… (%s, seret, atau klip untuk melampirkan file)", a.runnerOf(ch).Name(), shortcutHint("V"))).
 				FontSize(14).TextColor(p.text).Lines(1, 10).Padding(4, 2).Bind(&a.primary).
-				Disabled(a.quitting).OnChange(a.persistSoon)
+				Disabled(a.quitting).OnChange(func() { a.refreshSuggestions(ch); a.persistSoon() })
 			box.OnPaste(func(string) bool { return a.pasteAttachment(ch, services) }) // text pastes as usual
 			box.OnTextKey(func(k ui.TextKey) bool {
+				if a.suggestKey(ch, k) {
+					return true
+				}
 				if k.Key != ui.KeyEnter || k.Mods != 0 {
 					return false // Shift+Enter breaks the line
 				}

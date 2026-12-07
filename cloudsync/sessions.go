@@ -76,14 +76,19 @@ func CopyClaudeSession(fromDir, toDir, session string) error {
 		return err
 	}
 	dst := filepath.Join(dir, session+".jsonl")
-	if old, ok := FindClaudeSession(toDir, session); ok && old != dst {
-		os.Remove(old)
-	}
+	old, _ := FindClaudeSession(toDir, session)
 	tmp := dst + ".part"
 	if err := os.WriteFile(tmp, data, 0o600); err != nil {
 		return err
 	}
-	return os.Rename(tmp, dst)
+	defer os.Remove(tmp)
+	if err := os.Rename(tmp, dst); err != nil {
+		return err
+	}
+	if old != "" && old != dst {
+		_ = os.Remove(old)
+	}
+	return nil
 }
 
 // ExportOpencode returns `opencode session export <id>`.

@@ -23,13 +23,14 @@ type host interface {
 }
 
 type app struct {
-	host     host
-	runners  []agent.Runner
-	chats    []*chat // newest first
-	active   int
-	nextChat int
-	closed   bool
-	now      func() time.Time
+	host              host
+	copyClaudeSession func(from, to, session string) error
+	runners           []agent.Runner
+	chats             []*chat // newest first
+	active            int
+	nextChat          int
+	closed            bool
+	now               func() time.Time
 
 	// prefs survive restarts; systemDark is the desktop appearance, used when
 	// prefs.Theme is "system". saveSettings is nil in tests.
@@ -95,7 +96,12 @@ type app struct {
 
 	// One Markdown options value per theme, kept for the app's life as the
 	// markdown package asks: its views cache parses and layout under it.
-	md map[*palette]*markdown.Options // per theme palette
+	md            map[*palette]*markdown.Options
+	chatMD        map[*palette]*markdown.Options
+	oui           ouiState
+	fileIndex     map[string]*fileIndex
+	skills        []string
+	skillsLoading bool
 
 	catalog       modelCatalog
 	profiles      []agent.ClaudeProfile // Claude accounts, see accounts.go
@@ -126,7 +132,9 @@ type app struct {
 	// into (project_merge.go).
 	mergedProjects map[string]string
 	deleted        map[string]tombstone // uid -> when this device or another deleted it
-	deleting       bool                 // the delete confirmation is open
+	deletingAll    bool
+	deleteIDs      []int
+	deleting       bool // the delete confirmation is open
 	deleteID       int
 	modelMenu      bool   // the composer's agent/model popover is open
 	modelAgent     int    // the agent the popover's right column shows
@@ -151,7 +159,7 @@ type app struct {
 }
 
 func newApp(h host, runners []agent.Runner) *app {
-	a := &app{host: h, runners: runners, now: time.Now, prefs: defaultSettings, readFile: os.ReadFile, runCommand: runShell, runBoard: runBoardCommand,
+	a := &app{host: h, runners: runners, now: time.Now, copyClaudeSession: cloudsync.CopyClaudeSession, prefs: defaultSettings, readFile: os.ReadFile, runCommand: runShell, runBoard: runBoardCommand,
 		persistDelay: time.Second, after: func(d time.Duration, fn func()) { time.AfterFunc(d, fn) }}
 	a.openChat(0, defaultDir())
 	return a
@@ -208,6 +216,21 @@ func (a *app) markdown() *markdown.Options {
 		a.md[p] = o
 	}
 	return o
+}
+
+func (a *app) chatMarkdown() *markdown.Options {
+	p := a.pal()
+	if a.chatMD == nil {
+		a.chatMD = map[*palette]*markdown.Options{}
+	}
+	if a.chatMD[p] == nil {
+		options := *a.markdown()
+		options.Code = map[string]func(*ui.Context, *markdown.CodeBlockView){
+			panelLang: a.panelBlock, openuiLang: a.openuiBlock,
+		}
+		a.chatMD[p] = &options
+	}
+	return a.chatMD[p]
 }
 
 func (a *app) changePrefs(fn func(*settings)) {

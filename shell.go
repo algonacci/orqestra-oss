@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"sort"
 	"strconv"
 	"time"
 
@@ -86,6 +87,8 @@ func (a *app) mainView(c *ui.Context, p *palette) {
 		a.commandCenter(c, p)
 	case viewInbox:
 		a.inboxView(c, p)
+	case viewInboxItem:
+		a.inboxItemView(c, p)
 	case viewSessions:
 		a.sessionsView(c, p)
 	case viewAgents:
@@ -327,6 +330,9 @@ func (a *app) nav(c *ui.Context, p *palette) {
 						ui.Text(c, T(sec.title)).Font(monoFont).FontSize(10).TextColor(p.faint).Padding(14, 10, 5, 10)
 					}
 					for _, it := range sec.items {
+						if it.r.view == viewAgents || it.r.view == viewRuns {
+							continue
+						}
 						c.Key(fmt.Sprintf("nav:%d:%s", it.r.view, it.r.id))
 						a.navRow(c, p, it)
 					}
@@ -347,7 +353,7 @@ func (a *app) nav(c *ui.Context, p *palette) {
 func (a *app) sessionGroups(c *ui.Context, p *palette) {
 	var asking, running, rest []int
 	for i, ch := range a.chats {
-		if !a.inScope(ch) && i != a.active {
+		if (!a.inScope(ch) && i != a.active) || ch.draft() {
 			continue
 		}
 		switch {
@@ -363,6 +369,7 @@ func (a *app) sessionGroups(c *ui.Context, p *palette) {
 		if len(idx) == 0 {
 			return
 		}
+		sort.SliceStable(idx, func(i, j int) bool { return a.chats[idx[i]].updated.After(a.chats[idx[j]].updated) })
 		ui.Text(c, fmt.Sprintf("%s · %d", T(title), len(idx))).Font(monoFont).FontSize(10).TextColor(p.faint).Padding(16, 10, 5, 10)
 		for _, i := range idx {
 			c.Key(a.chats[i].id)
@@ -371,14 +378,31 @@ func (a *app) sessionGroups(c *ui.Context, p *palette) {
 	}
 	group(N("PERLU IZIN"), asking)
 	group(N("SEDANG JALAN"), running)
-	group(N("SESI"), rest)
+	sort.SliceStable(rest, func(i, j int) bool { return a.chats[rest[i]].updated.After(a.chats[rest[j]].updated) })
+	groups, loose := a.folderGroups(rest)
+	for _, folder := range groups {
+		c.Key("folder:" + folder.dir)
+		ui.Column(c).FillWidth().Gap(2).Children(func() {
+			a.folderHeader(c, p, folder)
+			if !a.folderCollapsed(folder.dir) {
+				for _, i := range folder.idx {
+					c.Key(a.chats[i].id)
+					a.chatRow(c, p, i, a.chats[i])
+				}
+			}
+		})
+	}
+	link(c, p, T("Tambah folder"), a.addFolder)
+	group(N("SESI"), loose)
 	if name, ok := a.scopeEntity(); ok && len(asking)+len(running)+len(rest) == 0 {
 		empty(c, p, T("Belum ada sesi untuk ")+name, Tf("Hubungkan sesi ke entitas ini lewat Inspector (%s).", shortcutHint("I")))
 	}
 }
 
 func (a *app) navRow(c *ui.Context, p *palette, it navItem) {
-	active := a.route.view == it.r.view && (it.r.id == "" || a.route.id == it.r.id)
+	active := a.route.view == it.r.view && (it.r.id == "" || a.route.id == it.r.id) ||
+		it.r.view == viewInbox && a.route.view == viewInboxItem ||
+		it.r.view == viewSessions && (a.route.view == viewAgents || a.route.view == viewRuns)
 	b := ui.ButtonBase(c).FillWidth().Height(30).Padding(0, 10).Radius(7).Label(it.label)
 	b.OnClick(func() {
 		if it.r.view == viewSessions {

@@ -43,21 +43,30 @@ the Agents room groups them:
 
 - **Needs approval** — the agent is waiting for you
 - **Running** — a turn is in progress
-- **Sessions** — the rest, newest first
+- **Sessions** — the rest, newest first. Pin a working folder with **Add folder**
+  to group its sessions and start another session there.
+
+Untouched sessions stay out of the list. An ACP agent can supply a title
+after its first reply. Renaming a session in the sidebar locks in your title.
 
 In a session:
 
 - **Enter** sends, **Shift+Enter** makes a new line, **⌘.** stops the turn.
+- **Type @ or /** to complete a working-folder file or an installed skill.
+  Use the arrow keys to choose and Tab or Enter to insert the suggestion.
 - **Paste or drop images** to send them with the message (agents that accept
   images: see [agents](agents.md)).
 - **Sending while the agent works**: Claude Code reads the message at its
   next step. Other agents get it as the next turn; it waits in a queue
   above the message box.
 - **Model and agent** — the pill under the message box. Changing the agent
-  of a session that already has history starts a new session.
+  of a session that already has history starts a new session. Switching Claude
+  accounts keeps the session and copies its transcript to the other profile.
+  Use **Continue in** to carry a draft brief to another agent.
 - **Delete** — right-click the session in the sidebar, or ⌘K → "Delete this
   session…". This removes it from Orqestra; the agent's own session files
-  are not touched.
+  are not touched. **Settings → Data** can remove all idle sessions in one
+  confirmation. Deletions propagate to synced devices.
 
 ## Approvals, Inbox and the Command Center
 
@@ -66,8 +75,8 @@ the message box, the Command Center ("Needs you"), and a desktop
 notification. Answering any of them answers the agent.
 
 The **Inbox** collects what happened while you were looking elsewhere:
-approvals, failed runs, finished runs. Mark items done when you have dealt
-with them.
+approvals, failed runs, finished runs. Click an item title to read its full
+Markdown, then mark it done.
 
 The **Command Center** is the landing page: what needs you, agent activity
 (one row per session with its last run), recent events, operational health

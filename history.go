@@ -35,6 +35,7 @@ type savedChat struct {
 	Dir         string            `json:"dir"`
 	SessionID   string            `json:"session_id"`
 	Title       string            `json:"title"`
+	TitleManual bool              `json:"title_manual,omitempty"`
 	Updated     time.Time         `json:"updated"`
 	Messages    []savedMessage    `json:"messages"`
 	Draft       string            `json:"draft"`
@@ -100,6 +101,9 @@ func (a *app) snapshot() history {
 		}
 	}
 	for _, ch := range a.chats {
+		if ch.draft() && ch != a.cur() {
+			continue
+		}
 		h.Chats = append(h.Chats, a.savedOf(ch))
 		if len(ch.entities)+len(ch.domains)+len(ch.projects)+len(ch.clients) > 0 {
 			if h.Links == nil {
@@ -115,7 +119,7 @@ func (a *app) snapshot() history {
 // savedOf copies one chat for disk or sync, on the UI thread.
 func (a *app) savedOf(ch *chat) savedChat {
 	s := savedChat{ID: ch.id, Agent: a.runnerOf(ch).ID(), Dir: ch.dir,
-		SessionID: ch.sessionID, Title: ch.title, Updated: ch.updated.UTC(),
+		SessionID: ch.sessionID, Title: ch.title, TitleManual: ch.titleManual, Updated: ch.updated.UTC(),
 		Draft: ch.input, Usage: ch.usage, CostUSD: ch.costUSD, Turns: ch.turns,
 		Status: ch.status, Running: ch.busy, Permissions: ch.permissions, Model: ch.model,
 		Account: ch.account, UID: ch.uid, AllowRules: append([]string(nil), ch.allowRules...), Task: ch.task}
@@ -161,7 +165,7 @@ func (a *app) restore(h history) error {
 			return fmt.Errorf(T("izin chat %d tidak didukung"), s.ID)
 		}
 		ch := &chat{id: s.ID, agent: idx, dir: s.Dir, sessionID: s.SessionID,
-			title: s.Title, updated: s.Updated, input: s.Draft, usage: s.Usage,
+			title: s.Title, titleManual: s.TitleManual, updated: s.Updated, input: s.Draft, usage: s.Usage,
 			costUSD: s.CostUSD, turns: s.Turns, status: s.Status, permissions: s.Permissions, model: s.Model, account: s.Account, uid: s.UID,
 			allowRules: s.AllowRules, task: s.Task}
 		if ch.uid == "" {

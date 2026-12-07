@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/algonacci/orqestra-oss/agent"
 	"github.com/algonacci/orqestra-oss/cloudsync"
@@ -45,6 +46,10 @@ type chat struct {
 	dir         string
 	sessionID   string
 	title       string
+	titleManual bool
+	moving      bool
+	suggestSel  int
+	suggestOff  string
 	updated     time.Time
 	msgs        []*message
 	nextID      int
@@ -128,6 +133,12 @@ func (ch *chat) add(r role, text, tool string) *message {
 
 func (ch *chat) empty() bool { return len(ch.msgs) == 0 }
 
+func (ch *chat) draft() bool {
+	return ch.empty() && strings.TrimSpace(ch.input) == "" && len(ch.attach) == 0 &&
+		ch.sessionID == "" && !ch.busy && ch.pending == nil && ch.task == "" &&
+		!ch.titleManual && len(ch.entities)+len(ch.domains)+len(ch.projects)+len(ch.clients) == 0
+}
+
 // cur is the chat the main area shows.
 func (a *app) cur() *chat { return a.chats[a.active] }
 
@@ -145,7 +156,7 @@ func (a *app) anyBusy() bool {
 
 func (a *app) canSend() bool {
 	ch := a.cur()
-	return !a.closed && !a.quitting && (strings.TrimSpace(ch.input) != "" || len(ch.attach) > 0)
+	return !a.closed && !a.quitting && !ch.moving && (strings.TrimSpace(ch.input) != "" || len(ch.attach) > 0)
 }
 
 // send starts one agent turn with the composer text. Events come back on the
@@ -185,7 +196,7 @@ func (a *app) startTurn(ch *chat, prompt string, images []string) {
 		a.persist()
 		return
 	}
-	if ch.title == "" {
+	if !ch.titleManual && (ch.title == "" || (provisionalTitle(ch.title) && !provisionalTitle(prompt))) {
 		ch.title = summary(prompt, 48)
 	}
 	ch.streaming = nil
@@ -256,6 +267,10 @@ func (a *app) apply(ch *chat, gen uint64, e agent.Event) {
 	switch e.Kind {
 	case agent.Session:
 		ch.sessionID = e.SessionID
+	case agent.Title:
+		if !ch.titleManual {
+			ch.title = summary(e.Text, 48)
+		}
 	case agent.TextDelta:
 		if ch.streaming == nil {
 			ch.streaming = ch.add(roleAssistant, "", "")
@@ -355,7 +370,7 @@ func (a *app) newChat() {
 		return
 	}
 	ch := a.cur()
-	if ch.empty() && !ch.busy {
+	if ch.draft() {
 		ch.focus = true
 		return
 	}
@@ -372,6 +387,7 @@ func (a *app) openChat(agentIdx int, dir string) {
 	}
 	a.chats = append([]*chat{ch}, a.chats...)
 	a.active = 0
+	a.dropDrafts()
 	a.persist()
 }
 
@@ -379,7 +395,7 @@ func (a *app) openChat(agentIdx int, dir string) {
 // so a chat that already has messages keeps them and a new chat starts.
 func (a *app) setAgent(idx int) {
 	ch := a.cur()
-	if a.quitting || idx == ch.agent || idx < 0 || idx >= len(a.runners) {
+	if a.quitting || ch.moving || idx == ch.agent || idx < 0 || idx >= len(a.runners) {
 		return
 	}
 	if ch.empty() && !ch.busy {
@@ -416,7 +432,9 @@ func (a *app) setModel(idx int, model string) {
 func (a *app) selectChat(i int) {
 	if !a.quitting && i >= 0 && i < len(a.chats) {
 		a.active = i
+		a.dropDrafts()
 		a.cur().focus = true
+		a.refreshSuggestions(a.cur())
 		a.seen(a.cur())
 		a.persist()
 	}
@@ -489,11 +507,43 @@ func (a *app) renameChat() {
 	a.renaming, a.renameText = 0, ""
 	for _, ch := range a.chats {
 		if ch.id == id && title != "" && title != ch.title {
-			ch.title = title
+			ch.title, ch.titleManual = title, true
 			ch.updated = a.now()
 			a.persist()
 		}
 	}
+}
+
+func (a *app) dropDrafts() {
+	current := a.cur()
+	kept := a.chats[:0]
+	for _, ch := range a.chats {
+		if ch == current {
+			a.active = len(kept)
+		}
+		if ch == current || !ch.draft() {
+			kept = append(kept, ch)
+		}
+	}
+	clear(a.chats[len(kept):])
+	a.chats = kept
+}
+
+func provisionalTitle(title string) bool {
+	words := strings.Fields(strings.ToLower(title))
+	if len(words) > 2 {
+		return false
+	}
+	for _, word := range words {
+		switch strings.TrimFunc(word, unicode.IsPunct) {
+		case "hai", "halo", "hallo", "hello", "hi", "hey", "hei", "p", "ping", "test", "tes", "testing",
+			"ok", "oke", "okay", "sip", "gas", "yo", "pagi", "siang", "sore", "malam", "bro", "sis",
+			"min", "bang", "kak", "mas", "mbak", "permisi", "assalamualaikum", "lanjut":
+		default:
+			return false
+		}
+	}
+	return true
 }
 
 func chatTitle(ch *chat) string {

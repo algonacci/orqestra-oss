@@ -29,6 +29,8 @@ const (
 	Done
 	// Error ends the turn with Text as the reason.
 	Error
+	// Title is the agent's own name for the session (ACP session_info_update).
+	Title
 )
 
 // Event is one normalized piece of a turn.

@@ -32,7 +32,7 @@ func (a *app) askDelete(id int) {
 		return
 	}
 	for _, ch := range a.chats {
-		if ch.id == id && !ch.busy {
+		if ch.id == id && !ch.busy && !ch.moving {
 			a.deleteID, a.deleting = id, true
 		}
 	}
@@ -40,14 +40,21 @@ func (a *app) askDelete(id int) {
 
 func (a *app) deleteChat(id int) {
 	a.deleting = false
+	if a.removeChat(id) {
+		a.pushTombstones()
+		a.persist()
+	}
+}
+
+func (a *app) removeChat(id int) bool {
 	idx := -1
 	for i, ch := range a.chats {
 		if ch.id == id {
 			idx = i
 		}
 	}
-	if idx < 0 || a.chats[idx].busy || a.quitting {
-		return
+	if idx < 0 || a.chats[idx].busy || a.chats[idx].moving || a.quitting {
+		return false
 	}
 	ch := a.chats[idx]
 	a.chats = append(a.chats[:idx:idx], a.chats[idx+1:]...)
@@ -63,10 +70,47 @@ func (a *app) deleteChat(id int) {
 			a.deleted = map[string]tombstone{}
 		}
 		a.deleted[ch.uid] = tombstone{At: a.now().UTC()}
-		a.pushTombstones()
 	}
 	a.logChatEvent(ch, "session.deleted", "session", ch.uid, T("Sesi dihapus · ")+chatTitle(ch), a.ops.owner)
-	a.persist()
+	return true
+}
+
+func (a *app) idleSessionIDs() []int {
+	var ids []int
+	for _, ch := range a.chats {
+		if !ch.empty() && !ch.busy && !ch.moving {
+			ids = append(ids, ch.id)
+		}
+	}
+	return ids
+}
+
+func (a *app) deleteConfirmedChats() {
+	removed := false
+	for _, id := range a.deleteIDs {
+		removed = a.removeChat(id) || removed
+	}
+	if removed {
+		a.pushTombstones()
+		a.persist()
+	}
+}
+
+func (a *app) deleteAllDialog(c *ui.Context) {
+	if !a.deletingAll {
+		return
+	}
+	note := T("Transcript-nya hilang dari Orqestra.")
+	if a.sync != nil {
+		note = T("Transcript-nya hilang dari Orqestra di semua device yang sinkron, begitu juga salinan sesinya di server.")
+	}
+	note += T(" Sesi yang sedang jalan dilewati.") + T(" Sesi agent di device ini tidak disentuh.")
+	if confirmed(c, &a.deletingAll, Tf("Hapus %d sesi?", len(a.deleteIDs)), note, T("Hapus semua")) {
+		a.deleteConfirmedChats()
+	}
+	if !a.deletingAll {
+		a.deleteIDs = nil
+	}
 }
 
 // pushTombstones sends the deletions the server does not have yet.

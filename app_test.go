@@ -263,6 +263,7 @@ func TestSwitchingAgentKeepsHistoryInItsOwnChat(t *testing.T) {
 
 func TestSidebarAndThemeArePreferences(t *testing.T) {
 	a, _ := newTestApp(fakeRunner{})
+	a.cur().add(roleUser, "Existing conversation", "")
 	var saved []settings
 	var applied []string
 	a.saveSettings = func(s settings) { saved = append(saved, s) }

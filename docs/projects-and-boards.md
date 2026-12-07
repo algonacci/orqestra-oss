@@ -136,3 +136,11 @@ Numbers in a panel are only as true as their source. The harness tells
 agents to show only numbers they measured or queried and to say where they
 came from; boards make that structural, since the command, not the agent,
 produces the numbers.
+
+
+## Interactive responses
+
+In an assistant reply, a fenced `openui` block can show native choices,
+forms, charts, or progress. Selecting a choice or submitting a form sends
+its text as your next message in that session. Your composer draft stays
+where you left it.

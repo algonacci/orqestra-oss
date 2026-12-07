@@ -268,6 +268,9 @@ func (a *app) addRelayChat(agentIdx int, dir string) *chat {
 // deliver sends text to ch as the owner typing it, without touching the
 // composer: queued (or handed to the running Claude turn) while ch works.
 func (a *app) deliver(ch *chat, text string) (failed string) {
+	if ch.moving {
+		return N("Sesi sedang dipindah ke akun lain.")
+	}
 	if ch.busy {
 		a.sendDuring(ch, text, nil)
 		return ""

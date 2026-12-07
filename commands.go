@@ -84,6 +84,12 @@ func (a *app) commands() []command {
 		id := e.ID
 		cmds = append(cmds, command{id: "chat:" + id, label: entityChatLabel(e), detail: T("Chat"), enabled: open, run: func() { a.openEntityChat(id) }})
 	}
+	if len(a.chats) > 0 && !a.cur().empty() {
+		for _, t := range a.handoffTargets(a.cur()) {
+			cmds = append(cmds, command{id: "handoff:" + t.label, label: Tf("Lanjut di %s", t.label), detail: T("Sesi"),
+				enabled: open && !a.cur().busy, run: func() { a.handOff(t) }})
+		}
+	}
 	// Every page is reachable from the palette by name.
 	for _, sec := range a.navSections() {
 		for _, it := range sec.items {
@@ -111,7 +117,7 @@ func (a *app) newSession() {
 
 // modal reports whether a dialog is open: commands wait until it closes.
 func (a *app) modal() bool {
-	return a.palette.Open || a.help || a.asking.open || a.confirmQuit || a.quitFailed || a.deleting
+	return a.palette.Open || a.help || a.asking.open || a.confirmQuit || a.quitFailed || a.deleting || a.deletingAll
 }
 
 func (a *app) execute(id string) {
@@ -241,6 +247,7 @@ func (a *app) commandDialogs(c *ui.Context) {
 		a.asking.run()
 	}
 	a.deleteDialog(c)
+	a.deleteAllDialog(c)
 	// Closing any dialog (Escape, Batal) gives the keyboard back to the composer.
 	if a.dialogShown && !a.modal() {
 		a.primary.Focus()
