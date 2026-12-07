@@ -355,6 +355,13 @@ func (a *app) settingsView(c *ui.Context, p *palette) {
 				db = T("tidak tersedia")
 			}
 			property(c, p, "DATABASE", db)
+			if ids := a.idleSessionIDs(); len(ids) != 0 {
+				ghostButton(c, p, Tf("Hapus semua sesi (%d)", len(ids)), func() {
+					if !a.modal() && !a.quitting {
+						a.deleteIDs, a.deletingAll = a.idleSessionIDs(), true
+					}
+				})
+			}
 			property(c, p, T("PENYIMPANAN"), T("Semua data tinggal di file ini, di mesin ini. Cadangkan file itu untuk memindahkannya."))
 		}).FillWidth()
 	})

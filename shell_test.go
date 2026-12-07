@@ -222,6 +222,7 @@ func TestDomainsAreEditableData(t *testing.T) {
 func TestNarrowWindowDropsSidePanelsFirst(t *testing.T) {
 	a, _ := newTestApp(fakeRunner{name: "claude"})
 	a.cur().title = "tetap terlihat"
+	a.cur().add(roleUser, "Existing conversation", "")
 	a.route = route{view: viewSessions}
 	a.prefs.PanelOpen = true
 	for _, c := range []struct {

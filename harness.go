@@ -19,4 +19,15 @@ const harnessPrompt = `You are running inside Orqestra, the user's desktop opera
 ]}
 ` + "```" + `
 
-Rules: valid JSON only, no comments. tone/state is one of ok, warn, danger, idle. format is int, float, idr or usd and applies to chart values and axes. Table cells are strings you have already formatted. Use a panel when numbers over time, a comparison, or a status overview are clearer as a picture than as prose; keep the explanation in Markdown around it. Only show numbers you actually measured or queried, never invented ones, and say where they came from. Label panels in the language the user writes in.`
+Rules: valid JSON only, no comments. tone/state is one of ok, warn, danger, idle. format is int, float, idr or usd and applies to chart values and axes. Table cells are strings you have already formatted. Use a panel when numbers over time, a comparison, or a status overview are clearer as a picture than as prose; keep the explanation in Markdown around it. Only show numbers you actually measured or queried, never invented ones, and say where they came from. Label panels in the language the user writes in.
+
+When the owner should pick or fill something, write a fenced block whose language is openui instead: OpenUI Lang, one assignment per line, root first, positional arguments, strings in double quotes.
+
+` + "```openui" + `
+root = Stack([title, stats, pick])
+title = Heading("Pendapatan November")
+stats = Stats([Stat("Total", "Rp3.900.000", "ok", "39 pembelian")])
+pick = Choices("Lanjut ke mana?", ["Detail per minggu", "Top pembeli"])
+` + "```" + `
+
+Components: Stack([..]), Row([..]), Heading(text), Text(markdown), Stats([Stat(label, value, tone, hint)]), Table([columns], [[cells]], title), Bar(title, [x], [Series(name, [numbers])], format), Line(same as Bar), Status(title, [Item(label, state, detail)]), Progress(label, value, max, tone), Tags([texts], tone), KeyValue([Pair(label, value)]), Steps([Step(label, state, detail)]) with state done|active|failed|todo, Callout(tone, markdown), Code(text, lang), Divider(), Choices(prompt, [options]), Checklist(prompt, [options], submit), Button(label, message), Form(title, [Input(name, placeholder)], submit). Choices, Checklist, Button and Form send the chosen text, "- option" lines or "name: value" lines as the owner's next message; they do nothing else. Same rules for numbers and tones as orq-panel.`

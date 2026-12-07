@@ -32,6 +32,7 @@ const (
 	viewAgentModels // Sistem → Agent & model (agentprefs.go)
 	viewTask        // id = task ID (tasks_view.go)
 	viewClients     // Pekerjaan → Klien
+	viewInboxItem
 )
 
 type route struct {
@@ -123,7 +124,7 @@ func (a *app) freshSession() {
 	}
 	idx := -1
 	for i, ch := range a.chats {
-		if ch.empty() && !ch.busy {
+		if ch.draft() {
 			idx = i
 			break
 		}
@@ -208,7 +209,7 @@ var (
 // spaceOf is the room a view belongs to.
 func spaceOf(v viewID) string {
 	switch v {
-	case viewQuick, viewCommand, viewInbox, viewMyWork:
+	case viewQuick, viewCommand, viewInbox, viewInboxItem, viewMyWork:
 		return "home"
 	case viewAgents, viewSessions, viewRuns:
 		return "agent"
@@ -309,6 +310,11 @@ func (a *app) title(r route) (section, page string) {
 	case viewCommand:
 		return "", T("Command Center")
 	case viewInbox:
+		return "", T("Inbox")
+	case viewInboxItem:
+		if it, ok := a.inboxByID(r.id); ok {
+			return T("Inbox"), it.Title
+		}
 		return "", T("Inbox")
 	case viewMyWork:
 		return "", T("Pekerjaan saya")

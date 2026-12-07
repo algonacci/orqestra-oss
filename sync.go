@@ -157,7 +157,7 @@ func (j syncJob) after() {
 
 // pushChat uploads a chat body and its agent session after a turn.
 func (a *app) pushChat(ch *chat) {
-	if a.sync == nil || ch.uid == "" {
+	if a.sync == nil || ch.uid == "" || ch.draft() {
 		return
 	}
 	s := a.savedOf(ch)
@@ -326,11 +326,11 @@ func (a *app) mergeRemote(remote []savedChat) {
 			local = &chat{id: a.nextChat, uid: s.UID, status: N("Siap")}
 			a.chats = append(a.chats, local)
 			a.takeWaitingLinks(local)
-		} else if local.busy || !s.Updated.After(local.updated) {
+		} else if local.busy || local.moving || !s.Updated.After(local.updated) {
 			continue
 		}
 		local.agent, local.dir = idx, portableDir(s.Dir)
-		local.sessionID, local.title, local.updated = s.SessionID, s.Title, s.Updated
+		local.sessionID, local.title, local.titleManual, local.updated = s.SessionID, s.Title, s.TitleManual, s.Updated
 		local.usage, local.costUSD, local.turns = s.Usage, s.CostUSD, s.Turns
 		local.permissions, local.model, local.account = s.Permissions, s.Model, s.Account
 		local.allowRules, local.task = s.AllowRules, s.Task

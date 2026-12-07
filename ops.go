@@ -106,10 +106,19 @@ func (a *app) logChatEvent(ch *chat, kind, subjectKind, subjectID, summary strin
 
 func (a *app) addInbox(kind, subjectKind, subjectID string, ch *chat, title, body string) string {
 	i := store.InboxItem{ID: store.NewID(), Kind: kind, SubjectKind: subjectKind, SubjectID: subjectID,
-		SessionID: ch.uid, Title: title, Body: summary(body, 240), Created: a.now()}
+		SessionID: ch.uid, Title: title, Body: inboxBody(body), Created: a.now()}
 	a.ops.inbox = append([]store.InboxItem{i}, a.ops.inbox...)
 	a.write(func(s *store.Store) error { return s.AddInbox(i) })
 	return i.ID
+}
+
+func inboxBody(body string) string {
+	const maxRunes = 4000
+	body = strings.TrimSpace(body)
+	if r := []rune(body); len(r) > maxRunes {
+		return strings.TrimSpace(string(r[:maxRunes-1])) + "…"
+	}
+	return body
 }
 
 // resolveInbox closes the open items match selects.

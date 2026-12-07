@@ -120,22 +120,57 @@ func (a *app) configDirFor(ch *chat) (string, error) {
 	return p.Dir, nil
 }
 
-// setAccount switches the current Claude chat's account; a chat with a
-// session keeps it and a new chat opens under the other account.
 func (a *app) setAccount(name string) {
 	ch := a.cur()
-	if a.quitting || ch.busy || a.runnerOf(ch).ID() != "claude" || name == ch.account {
+	if a.quitting || ch.busy || ch.moving || a.runnerOf(ch).ID() != "claude" || name == ch.account {
 		return
 	}
-	if !ch.empty() || ch.sessionID != "" {
-		model := ch.model
-		a.openChat(ch.agent, ch.dir)
-		ch = a.cur()
-		ch.model = model
+	to, ok := a.profile(name)
+	if !ok && name != "" {
+		return
 	}
-	ch.account = name
-	ch.focus = true
-	a.persist()
+	switched := func() {
+		ch.account = name
+		ch.updated = a.now()
+		ch.focus = ch == a.cur()
+		a.persist()
+		a.pushChat(ch)
+	}
+	if ch.sessionID == "" {
+		switched()
+		return
+	}
+	from, err := a.configDirFor(ch)
+	if err != nil {
+		ch.add(roleError, err.Error(), "")
+		a.persist()
+		return
+	}
+	fromDir, toDir, session := claudeDir(from), claudeDir(to.Dir), ch.sessionID
+	if fromDir == toDir {
+		switched()
+		return
+	}
+	ch.moving = true
+	copySession := a.copyClaudeSession
+	go func() {
+		err := copySession(fromDir, toDir, session)
+		a.host.Update(func() {
+			ch.moving = false
+			if a.closed || a.quitting {
+				return
+			}
+			if _, i := a.chatByUID(ch.uid); i < 0 {
+				return
+			}
+			if err != nil {
+				ch.add(roleError, Tf("Sesi tidak bisa dipindah ke akun %s: %v", name, err), "")
+				a.persist()
+				return
+			}
+			switched()
+		})
+	}()
 }
 
 // accountLabel is how the pill and the picker name a chat's account.

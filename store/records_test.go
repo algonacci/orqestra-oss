@@ -303,3 +303,55 @@ func TestMobileActorEvent(t *testing.T) {
 		}
 	}
 }
+
+func TestInboxMigrationKeepsExistingRowsAndSyncsNewKinds(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "orqestra.db")
+	real, err := migrations()
+	if err != nil {
+		t.Fatal(err)
+	}
+	old := fstest.MapFS{}
+	for _, m := range real[:5] {
+		old[fmt.Sprintf("migrations/%04d_%s.sql", m.version, m.name)] = &fstest.MapFile{Data: []byte(m.sql)}
+	}
+	migrationSource = old
+	defer func() { migrationSource = migrationFS }()
+	s, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now()
+	if err := s.AddInbox(InboxItem{ID: "existing", Kind: "run_failed", Created: now}); err != nil {
+		s.Close()
+		t.Fatal(err)
+	}
+	s.Close()
+
+	migrationSource = migrationFS
+	s, err = Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	items, err := s.OpenInbox()
+	if err != nil || len(items) != 1 || items[0].ID != "existing" {
+		t.Fatalf("pre-migration data changed: %+v, %v", items, err)
+	}
+	if err := s.AddInbox(InboxItem{ID: "new", Kind: "note", Created: now}); err != nil {
+		t.Fatal(err)
+	}
+	sv := newServer()
+	sv.push(t, s)
+	peer, err := Open(filepath.Join(t.TempDir(), "peer.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer peer.Close()
+	if _, err := peer.ApplyRecords(sv.pull(peer), func(path string) string { return path }); err != nil {
+		t.Fatal(err)
+	}
+	items, err = peer.OpenInbox()
+	if err != nil || len(items) != 2 {
+		t.Fatalf("could not sync migrated Inbox: %+v, %v", items, err)
+	}
+}

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"testing"
 	"time"
 
@@ -33,17 +34,28 @@ func TestAccountPinnedToChat(t *testing.T) {
 	}
 	h.drain(t, ch)
 	a.setModel(0, "opus")
-	a.setAccount("work") // has a session: a new chat, same model
-	if len(a.chats) != 2 || a.cur() == ch || a.cur().account != "work" || a.cur().model != "opus" || ch.account != "personal" {
-		t.Fatalf("switch on a session: chats %d account %q", len(a.chats), a.cur().account)
+	a.copyClaudeSession = func(from, to, session string) error {
+		if from != a.profiles[1].Dir || to != a.profiles[0].Dir || session != "s-1" {
+			return fmt.Errorf("copy %s from %s to %s", session, from, to)
+		}
+		return nil
 	}
-	a.newChat() // the account carries over to the next chat
-	if a.cur().account != "work" {
-		t.Fatal("new chat lost the account")
+	a.setAccount("work")
+	h.next(t)
+	if len(a.chats) != 1 || a.cur() != ch || ch.account != "work" || ch.model != "opus" || ch.sessionID != "s-1" {
+		t.Fatalf("switch lost the session: chats %d account %q session %q", len(a.chats), ch.account, ch.sessionID)
 	}
-	if a.snapshot().Chats[1].Account != "personal" { // newChat reused the empty work chat
-		t.Fatal("account not saved")
+	ch.input = "continue"
+	a.send()
+	if r := <-reqs; r.ConfigDir != a.profiles[0].Dir || r.SessionID != "s-1" {
+		t.Fatalf("continuation used config %q, session %q", r.ConfigDir, r.SessionID)
 	}
+	h.drain(t, ch)
+	a.newChat()
+	if a.cur() == ch || a.cur().account != "work" || a.snapshot().Chats[1].Account != "work" {
+		t.Fatal("account did not carry over or persist")
+	}
+
 }
 
 func TestMissingAccountFailsVisibly(t *testing.T) {

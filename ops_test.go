@@ -7,6 +7,7 @@ import (
 
 	"github.com/algonacci/orqestra-oss/agent"
 	"github.com/algonacci/orqestra-oss/store"
+	"github.com/egoist/mygo/ui"
 )
 
 // storeApp is a test app whose database writes run at once on a real store.
@@ -146,5 +147,36 @@ func TestScopedEventsOutliveTheirSession(t *testing.T) {
 	a.prefs.Scope = a.ops.entities[len(a.ops.entities)-1].ID
 	if k := kinds(a.scopedEvents()); k["run.done"] || k["approval.requested"] {
 		t.Fatalf("leaked into another scope: %v", k)
+	}
+}
+
+func TestInboxKeepsNewlines(t *testing.T) {
+	a, h, st := storeApp(t, fakeRunner{name: "claude", events: []agent.Event{{Kind: agent.Error, Text: "Aman.\n- satu\n- dua"}}})
+	a.cur().input = "x"
+	a.send()
+	h.drain(t, a.cur())
+	if got := a.ops.inbox[0].Body; got != "Aman.\n- satu\n- dua" {
+		t.Fatalf("body %q", got)
+	}
+	items, err := st.OpenInbox()
+	if err != nil || len(items) != 1 || items[0].Body != "Aman.\n- satu\n- dua" {
+		t.Fatalf("stored %+v %v", items, err)
+	}
+}
+
+func TestInboxDetailsAddressPersistedMarkdown(t *testing.T) {
+	a, h, _ := storeApp(t, fakeRunner{name: "claude", events: []agent.Event{{Kind: agent.Error, Text: "See the next step.\n\n- **Retry the job**"}}})
+	a.cur().input = "run"
+	a.send()
+	h.drain(t, a.cur())
+	item := a.ops.inbox[0]
+	a.navigate(route{view: viewInbox})
+	tt := ui.NewTester(a.view, 1260, 820)
+	if err := tt.Click(item.Title); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if a.route != (route{view: viewInboxItem, id: item.ID}) || !tt.HasText("Retry the job") {
+		t.Fatalf("inbox details did not render: %v", tt.Texts())
 	}
 }

@@ -3,6 +3,7 @@ package main
 import (
 	"github.com/algonacci/orqestra-oss/store"
 	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/ui/markdown"
 )
 
 // The Inbox is every item waiting for the owner, across sessions (and
@@ -64,13 +65,24 @@ func (a *app) inboxRow(c *ui.Context, p *palette, it store.InboxItem, compact bo
 		ui.Text(c, mark).Font(monoFont).FontSize(13).TextColor(tone).Width(12)
 		ui.Column(c).Grow(1).MinWidth(0).Gap(3).Children(func() {
 			ui.Row(c).FillWidth().Gap(8).Children(func() {
-				ui.Text(c, it.Title).FontSize(12.5).FontWeight(600).TextColor(p.text).SingleLine().Grow(1).MinWidth(0)
+				id := it.ID
+				t := ui.ButtonBase(c).Grow(1).MinWidth(0).Justify(ui.Start).Label(it.Title).Tooltip(T("Buka detail"))
+				t.OnClick(func() { a.navigate(route{view: viewInboxItem, id: id}) })
+				t.Children(func() {
+					tone := p.text
+					if t.Hovered() {
+						tone = p.accent
+					}
+					ui.Text(c, it.Title).FontSize(12.5).FontWeight(600).TextColor(tone).SingleLine()
+				})
 				ui.Text(c, ago(a.now(), it.Created)).Font(monoFont).FontSize(10.5).TextColor(p.faint)
 			})
 			if it.Body != "" {
-				t := ui.Text(c, it.Body).FontSize(12).TextColor(p.muted).Wrap()
+				t := ui.Text(c, markdownPreview(it.Body, compact)).FontSize(12).TextColor(p.muted).Wrap()
 				if compact {
 					t.SingleLine()
+				} else {
+					t.MaxLines(4)
 				}
 			}
 			if !compact {
@@ -90,4 +102,60 @@ func (a *app) inboxRow(c *ui.Context, p *palette, it store.InboxItem, compact bo
 			}
 		}
 	})
+}
+
+func (a *app) inboxByID(id string) (store.InboxItem, bool) {
+	for _, it := range a.ops.inbox {
+		if it.ID == id {
+			return it, true
+		}
+	}
+	return store.InboxItem{}, false
+}
+
+func (a *app) inboxItemView(c *ui.Context, p *palette) {
+	it, ok := a.inboxByID(a.route.id)
+	if !ok {
+		page(c, p, T("Inbox"), "", nil, func() {
+			empty(c, p, T("Item ini sudah tidak ada di Inbox."), T("Mungkin sudah diselesaikan di sini atau di device lain."))
+			link(c, p, T("Kembali ke Inbox"), func() { a.navigate(route{view: viewInbox}) })
+		})
+		return
+	}
+	page(c, p, it.Title, Tf("%s · %s", inboxKindLabel(it.Kind), ago(a.now(), it.Created)), func() {
+		id := it.ID
+		ghostButton(c, p, T("Tandai selesai"), func() {
+			a.resolveInbox(func(x store.InboxItem) bool { return x.ID == id })
+			a.goBack()
+		})
+	}, func() {
+		card(c, p, "", func() {
+			if it.Body == "" {
+				ui.Text(c, T("Tidak ada isi.")).FontSize(13).TextColor(p.muted)
+				return
+			}
+			markdown.View(c, it.Body, a.markdown()).FillWidth()
+		}).FillWidth()
+		ui.Row(c).Gap(4).Children(func() {
+			if _, i := a.chatByUID(it.SessionID); i >= 0 {
+				link(c, p, T("Buka sesi"), func() { a.openSession(i) })
+			}
+		})
+	})
+}
+
+func inboxKindLabel(kind string) string {
+	switch kind {
+	case "run_failed":
+		return T("Gagal")
+	case "approval":
+		return T("Menunggu izin")
+	case "capture", "capture_review", "note":
+		return T("Catatan")
+	case "summary":
+		return T("Ringkasan")
+	case "run_done":
+		return T("Selesai")
+	}
+	return T("Inbox")
 }
